@@ -47,7 +47,13 @@ function getJwtSecrets() {
 function signJwt(admin) {
   const secrets = getJwtSecrets();
   return jwt.sign(
-    { id: admin._id.toString(), tv: admin.tokenVersion || 0 },
+    {
+      id: admin._id.toString(),
+      tv: admin.tokenVersion || 0,
+      // Each issuance (login vs. refresh) must produce a distinct token even
+      // when both happen within the same second (JWT `iat` is second-based).
+      jti: crypto.randomUUID(),
+    },
     secrets[0],
     { expiresIn: process.env.JWT_EXPIRES_IN || '12h', algorithm: 'HS256' }
   );

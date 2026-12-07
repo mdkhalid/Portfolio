@@ -1,7 +1,7 @@
 # Portfolio — Gap Analysis & Phase-wise Development Plan
 
 **Generated:** September 7, 2026
-**Last updated:** September 12, 2026 (Phases 1–5 completed)
+**Last updated:** December 7, 2026 (Phases 1–5 completed; test-suite hardening)
 **Scope:** End-to-end review of `/client` (React 19 + Vite + Tailwind 4) and `/server` (Express 5 + Mongoose 9 + Socket.io + Bull/Redis + Puppeteer).
 
 ---
@@ -159,7 +159,7 @@ Verification gate:
 - Largest route file is now 323 lines (`jobs.apply.js`); `jobs.js` barrel 15 lines.
 - `grep -R "controllers/base" server/` matches only base.js, shared.js, docs.
 - All routes still mount in `server.js` (unchanged); client `npm run build` passes (19.6s).
-- Server tests: 41/43 pass; 2 failures are pre-existing auth/pipeline flakes unrelated to P2 (refresh-token same-second JWT equality, `/api/pipeline/status` 401 — no P2 file touches auth/pipeline logic).
+- Server tests: 81/81 pass (the two former auth/pipeline flakes were fixed in Dec 2026: unique JWT `jti` on each issuance; non-auth suites now sign tokens directly instead of exhausting the 5-login rate-limit window; test mode no longer lets `.env` redirect writes to the dev DB).
 
 ---
 
@@ -179,7 +179,7 @@ Verification gate:
 
 Verification gate:
 - `git log --all -- server/data` — empty (never committed).
-- New tests: 22 passing (8 weak-secret + 5 scrub + 9 notifications); routes suite back to its 41/43 baseline (2 pre-existing flakes documented in Phase 3).
+- New tests: 22 passing (8 weak-secret + 5 scrub + 9 notifications); routes suite now 43/43 (the two former flakes are fixed).
 - `npm audit` — 0 high/critical, 4 documented moderates.
 
 Exit criteria: repo hygiene passes, secrets rotation documented. ✅
@@ -243,4 +243,4 @@ Exit criteria: new contributor can read README, run `npm install`, `npm test`, a
 
 **Client:** React 19.2.6, Vite 8.0.12, Tailwind 4.3.0, framer-motion 12.38, react-router 7.15 (lazy), lucide-react, react-markdown 10 + mermaid 11, react-helmet-async, axios 1.16 (JWT/CSRF/silent-refresh), socket.io-client 4.8.
 **Server:** Node + Express 5.2.1 (CommonJS), Mongoose 9.6.2, Socket.io 4.8, OpenAI 6.38 (OpenAI/Groq-compatible), jsonwebtoken 9 + bcryptjs 3, helmet 8 + cors + hpp + express-mongo-sanitize + sanitize-html + validator, express-rate-limit 8.5, multer 2.1, Bull 4.16 + ioredis 6 (in-memory fallback), node-cron 4.6, pdf-lib 1.17 + pdf-parse 2.4, nodemailer 9, puppeteer 25.5, jest 30 + supertest 7.
-**Tests today:** 28 server tests (auth/public/notifications/jobs); zero client tests; zero adapter tests; zero worker tests.
+**Tests today:** 81 server tests (routes/auth & refresh/CSRF/notifications/weak secrets/blog/postmortems/OAuth/worker mappings + test-env isolation) + 17 client tests (router, auth context, chat widget, edit modal, ATS form). Live third-party adapter runs are deliberately excluded (see the operator warning); they are covered only by pure helper/unit tests.

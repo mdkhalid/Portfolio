@@ -7,7 +7,9 @@
 
 process.env.NODE_ENV = 'test';
 process.env.MONGODB_URI = process.env.MONGODB_URI || 'mongodb://localhost:27017/portfolio_test';
-process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-that-is-at-least-32-chars-long!!';
+// Deterministic strong test secret (config/env.js rejects placeholders; .env
+// is intentionally not applied in test mode).
+process.env.JWT_SECRET = process.env.JWT_SECRET || '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08';
 process.env.ANALYTICS_SALT = 'test-salt';
 process.env.CONTACT_MIN_INTERVAL_MS = '0';
 // Never pick up real OAuth apps in tests — connect routes must 503.

@@ -1,9 +1,17 @@
 const path = require('path');
 const { isWeakSecret } = require('./weakSecret');
-// override: true makes the .env file the single source of truth, so a stale
-// OS-level environment variable (e.g. an old OPENAI_API_KEY) can never shadow
-// the value configured in .env.
-require('dotenv').config({ path: path.resolve(__dirname, '..', '.env'), override: true, quiet: true });
+// In normal runs, .env is the single source of truth so a stale OS-level
+// variable (e.g. an old OPENAI_API_KEY) cannot shadow the configured value.
+// In tests the inverse must hold: __tests__/* set NODE_ENV=test and their own
+// MONGODB_URI/JWT_SECRET before requiring the app, so .env must NOT override
+// them — otherwise destructive route tests hit the dev database and deleted
+// OAuth credentials are silently restored from .env.
+const isTest = process.env.NODE_ENV === 'test';
+require('dotenv').config({
+  path: path.resolve(__dirname, '..', '.env'),
+  override: !isTest,
+  quiet: true,
+});
 
 const required = (name) => {
   const v = process.env[name];

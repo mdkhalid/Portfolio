@@ -137,6 +137,7 @@ After the destructive seed, the admin account is reset to `admin` / `admin123` �
 npm run dev        # Vite dev server (port 5173)
 npm run build      # Production build → client/dist
 npm run lint       # ESLint
+npm test           # Vitest + React Testing Library
 npm run preview    # Preview the production build
 ```
 
@@ -153,17 +154,18 @@ npx jest --forceExit  # API tests (requires MongoDB running locally)
 
 ## Testing
 
-Server tests use **Jest + Supertest** (`server/__tests__/routes.test.js`) and hit a real database — they default to `mongodb://localhost:27017/portfolio_test` and set `NODE_ENV=test`. Run with MongoDB up:
+Server tests use **Jest + Supertest** (`server/__tests__/`; 81 tests across routes, auth/refresh, notifications, weak secrets, and phase-5 worker/blog/OAuth cases) and hit a real database — they use `mongodb://localhost:27017/portfolio_test` in test mode and set `NODE_ENV=test`. Run with MongoDB up:
 
 ```bash
-cd server && npx jest --forceExit
+cd server && npm test
 ```
 
-(`--forceExit` is required — the open Mongoose connection keeps Jest from exiting otherwise. All 42 tests currently pass.)
+If MongoDB is bound to IPv4 only, set `MONGODB_URI=mongodb://127.0.0.1:27017/portfolio_test` first — on Windows `localhost` can resolve to `::1` and time out. `config/env.js` deliberately ignores `server/.env` when `NODE_ENV=test`, so tests can never write to the development database. The `npm test` script already passes `--forceExit` and `--runInBand` (the open Mongoose connection keeps Jest from exiting otherwise). All 81 tests currently pass.
 
-Client lint:
+Client tests (Vitest + React Testing Library, 17 tests) and lint:
 
 ```bash
+cd client && npm test
 cd client && npm run lint
 ```
 

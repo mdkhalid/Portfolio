@@ -9,9 +9,15 @@
 // Set test env BEFORE any requires
 process.env.NODE_ENV = 'test';
 process.env.MONGODB_URI = process.env.MONGODB_URI || 'mongodb://localhost:27017/portfolio_test';
-process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-that-is-at-least-32-chars-long!!';
+// Must pass the startup weak-secret guard now that tests no longer inherit a
+// real secret from server/.env.
+process.env.JWT_SECRET = process.env.JWT_SECRET || '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08';
 process.env.ANALYTICS_SALT = 'test-salt';
 process.env.CONTACT_MIN_INTERVAL_MS = '0';
+
+// Some suites spin up Mongoose/Socket.io for the first time here; the default
+// 5s window is too tight on a cold CI machine.
+jest.setTimeout(15000);
 
 const request = require('supertest');
 
@@ -22,6 +28,28 @@ function getApp() {
   app = require('../server');
   return app;
 }
+
+// /api/auth/login is rate-limited to 5 attempts / 15 min per IP. Only the
+// dedicated auth suites should hit it; all other suites sign a token directly
+// so the whole file can run in one process without sharing that bucket.
+function testToken(admin) {
+  const jwt = require('jsonwebtoken');
+  return jwt.sign(
+    { id: admin._id.toString(), tv: admin.tokenVersion || 0 },
+    process.env.JWT_SECRET,
+    { expiresIn: '7d' }
+  );
+}
+
+// ─── Test Environment Isolation ─────────────────────────────────────────────
+
+describe('Test environment isolation', () => {
+  it('does not let server/.env override the test DB and JWT secret', () => {
+    const env = require('../config/env');
+    expect(env.MONGODB_URI).toBe(process.env.MONGODB_URI);
+    expect(env.JWT_SECRET).toBe(process.env.JWT_SECRET);
+  });
+});
 
 // ─── Health Check Tests ─────────────────────────────────────────────────────
 
@@ -359,9 +387,8 @@ describe('Notifications Endpoints (Phase 6)', () => {
     await UserSettings.create({ userId: admin._id });
 
     const agent = request.agent(app);
-    const login = await agent.post('/api/auth/login').send({ username: 'admin', password: 'admin123' });
     const csrfRes = await agent.get('/api/csrf-token');
-    agent.set('Authorization', 'Bearer ' + login.body.token);
+    agent.set('Authorization', 'Bearer ' + testToken(admin));
     agent.set('x-csrf-token', csrfRes.body.csrfToken);
 
     const adminId = admin._id;
@@ -427,12 +454,11 @@ describe('Pipeline Notification Settings (Phase 6)', () => {
 
     await Admin.deleteMany({});
     await UserSettings.deleteMany({});
-    await Admin.create({ username: 'admin', password: bcrypt.hashSync('admin123', 10) });
+    const admin = await Admin.create({ username: 'admin', password: bcrypt.hashSync('admin123', 10) });
 
     const agent = request.agent(app);
-    const login = await agent.post('/api/auth/login').send({ username: 'admin', password: 'admin123' });
     const csrfRes = await agent.get('/api/csrf-token');
-    agent.set('Authorization', 'Bearer ' + login.body.token);
+    agent.set('Authorization', 'Bearer ' + testToken(admin));
     agent.set('x-csrf-token', csrfRes.body.csrfToken);
 
     const status = await agent.get('/api/pipeline/status');
@@ -458,7 +484,6 @@ describe('Pipeline Notification Settings (Phase 6)', () => {
 describe('Custom Job Sites + Manual Apply (Phase 6.5)', () => {
   it('adds a custom site, connects with cookie, adds manual job, marks applied/pass', async () => {
     const bcrypt = require('bcryptjs');
-    const jwt = require('jsonwebtoken');
     const Admin = require('../models/Admin');
     const UserSettings = require('../models/UserSettings');
     const UserJobSite = require('../models/UserJobSite');
@@ -473,13 +498,9 @@ describe('Custom Job Sites + Manual Apply (Phase 6.5)', () => {
     const admin = await Admin.create({ username: 'admin', password: bcrypt.hashSync('admin123', 10) });
     await UserSettings.create({ userId: admin._id });
 
-    // Sign the JWT directly to avoid the /api/auth/login rate limiter
-    // (earlier tests in this file already consume the 5-login window).
-    const token = jwt.sign({ id: admin._id.toString() }, process.env.JWT_SECRET, { expiresIn: '7d' });
-
     const agent = request.agent(app);
     const csrfRes = await agent.get('/api/csrf-token');
-    agent.set('Authorization', 'Bearer ' + token);
+    agent.set('Authorization', 'Bearer ' + testToken(admin));
     agent.set('x-csrf-token', csrfRes.body.csrfToken);
 
     const adminId = admin._id;

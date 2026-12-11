@@ -2,7 +2,7 @@ import { motion } from 'framer-motion'
 import { useTheme } from '../context/ThemeContext'
 import { Code2, Cloud, Database, Bot } from 'lucide-react'
 
-const iconMap = { 'Programming & Frameworks': Code2, 'Cloud & DevOps': Cloud, 'Database & API': Database, 'AI & Generative AI': Bot }
+const iconMap = { 'Programming & Frameworks': Code2, 'Cloud & DevOps': Cloud, 'Database & API': Database, 'AI & Generative AI': Bot, 'AI & LLM Engineering': Bot, 'Databases': Database, 'Architecture & Design': Code2, 'Frontend': Code2, 'Backend & APIs': Code2, 'Leadership & Practices': Bot }
 
 export default function Skills({ skills }) {
   const { dark } = useTheme()

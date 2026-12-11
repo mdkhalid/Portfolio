@@ -14,6 +14,7 @@ const certificationsCtrl = require('./routes/certifications');
 const projectsCtrl = require('./routes/projects');
 const resumeCtrl = require('./routes/resumes');
 const analyticsCtrl = require('./routes/analytics');
+const activityCtrl = require('./routes/activity');
 const contactCtrl = require('./routes/contact');
 const messagesCtrl = require('./routes/messages');
 const chatCtrl = require('./routes/chat');
@@ -136,7 +137,9 @@ app.post('/api/ats-score', atsLimiter, atsRouter.uploadMiddleware, atsRouter.sco
 // logout use a high-entropy httpOnly cookie, not a guessable credential).
 app.use('/api/auth', require('./routes/auth'));
 
-app.get('/api/activity', auth, require('./routes/activity').getRecent);
+app.get('/api/activity', auth, activityCtrl.getRecent);
+app.delete('/api/activity/:id', auth, csrfProtection, activityCtrl.remove);
+app.delete('/api/activity', auth, csrfProtection, activityCtrl.clear);
 
 app.get('/api/apply-flows', auth, require('./routes/apply-flows'));
 

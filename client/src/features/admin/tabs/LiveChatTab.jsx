@@ -1,4 +1,6 @@
-import { Users, MessageCircle, MessagesSquare, Send } from 'lucide-react'
+import { useState } from 'react'
+import ConfirmDialog from '../../../components/ConfirmDialog'
+import { Users, MessageCircle, MessagesSquare, Send, PhoneOff } from 'lucide-react'
 
 const AVATAR_GRADIENTS = [
   'from-emerald-500 to-teal-500',
@@ -39,6 +41,7 @@ function Avatar({ session, selected, size = 'md' }) {
 
 export default function LiveChatTab({ dark, active = [], waiting = [], selected, messages = [], input, endRef, onSelect, onInputChange, onSend, onEnd, unread = {}, typing = {} }) {
   const glassCard = dark ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-200 shadow-sm'
+  const [confirmEndFor, setConfirmEndFor] = useState(null) // session snapshot for the End Chat popup
 
   return (
     <div className="flex flex-col lg:flex-row gap-6 h-[600px]">
@@ -144,7 +147,7 @@ export default function LiveChatTab({ dark, active = [], waiting = [], selected,
                   </p>
                 </div>
               </div>
-              <button onClick={() => onEnd(selected._id)}
+              <button onClick={() => setConfirmEndFor(selected)}
                 className="px-3 py-1.5 rounded-lg text-xs font-medium text-red-400 hover:bg-red-500/10 transition-all cursor-pointer flex-shrink-0">
                 End Chat
               </button>
@@ -187,6 +190,19 @@ export default function LiveChatTab({ dark, active = [], waiting = [], selected,
           </>
         )}
       </div>
+
+      <ConfirmDialog
+        open={!!confirmEndFor}
+        dark={dark}
+        icon={<PhoneOff size={22} />}
+        title="End this chat?"
+        message={confirmEndFor ? <>End the conversation with {displayNameOf(confirmEndFor)} <span className="font-mono opacity-70">#{confirmEndFor.code || '—'}</span>?</> : ''}
+        detail="The visitor will be notified that the chat has ended, and the next queued visitor (if any) will be connected."
+        confirmLabel="End Chat"
+        confirmIcon={<PhoneOff size={15} />}
+        onCancel={() => setConfirmEndFor(null)}
+        onConfirm={() => { if (confirmEndFor) { onEnd(confirmEndFor._id); setConfirmEndFor(null) } }}
+      />
     </div>
   )
 }

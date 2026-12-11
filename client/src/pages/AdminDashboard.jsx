@@ -5,8 +5,9 @@ import { useTheme } from '../context/ThemeContext'
 import { useApiAuth } from '../lib/api'
 import { motion } from 'framer-motion'
 import { io } from 'socket.io-client'
-import { LogOut, Sun, Moon, X, CheckCircle2, AlertCircle, Bell, CheckCheck, PauseCircle, PlayCircle, UserCheck, XCircle, Banknote, KeyRound } from 'lucide-react'
+import { LogOut, Sun, Moon, X, CheckCircle2, AlertCircle, Bell, CheckCheck, PauseCircle, PlayCircle, UserCheck, XCircle, Banknote, KeyRound, Trash2 } from 'lucide-react'
 import EditModal from '../features/admin/components/EditModal'
+import ConfirmDialog from '../components/ConfirmDialog'
 import ProfileForm from '../features/admin/components/ProfileForm'
 import SocialTab from '../features/social/SocialTab'
 import { tabs } from '../features/admin/tabs/tabs'
@@ -38,6 +39,15 @@ export default function AdminDashboard() {
   const [selectedMessage, setSelectedMessage] = useState(null)
   const [leads, setLeads] = useState([])
   const [toast, setToast] = useState(null)
+  // Shared styled confirmation popup (replaces native confirm() alerts):
+  // { title, message, detail, confirmLabel, icon, onConfirm }
+  const [confirmState, setConfirmState] = useState(null)
+  const [confirmBusy, setConfirmBusy] = useState(false)
+  const executeConfirmDialog = async () => {
+    if (!confirmState) return
+    setConfirmBusy(true)
+    try { await confirmState.onConfirm() } finally { setConfirmBusy(false); setConfirmState(null) }
+  }
 
   // Job Sites state
   const [jobSites, setJobSites] = useState([])
@@ -306,13 +316,21 @@ export default function AdminDashboard() {
     }
   }
 
-  const removeJobSite = async (name) => {
-    if (!confirm('Remove this site?')) return
-    try {
-      await API.delete('/api/job-sites/' + name)
-      setJobSites(prev => prev.filter(s => s.name !== name))
-      showToast('Removed', 'success')
-    } catch { showToast('Remove failed', 'error') }
+  const removeJobSite = (name) => {
+    setConfirmState({
+      title: 'Remove this site?',
+      message: `Remove the job site "${name}"?`,
+      detail: 'Stored credentials and cookies for this site will be deleted. Already-fetched job listings are not affected.',
+      confirmLabel: 'Remove site',
+      icon: <Trash2 size={22} />,
+      onConfirm: async () => {
+        try {
+          await API.delete('/api/job-sites/' + name)
+          setJobSites(prev => prev.filter(s => s.name !== name))
+          showToast('Removed', 'success')
+        } catch { showToast('Remove failed', 'error') }
+      },
+    })
   }
 
   const toggleSite = async (name, enabled) => {
@@ -1123,18 +1141,28 @@ export default function AdminDashboard() {
     finally { setSaving(false) }
   }
 
-  const deleteItem = async (collection, id) => {
-    if (!confirm('Delete this item?')) return
-    try {
-      // Resume CRUD lives on /api/resume-files (list-only alias is /api/resumes)
-      const path = collection === 'resumes' ? 'resume-files' : collection
-      await API.delete('/api/' + path + '/' + id)
-      setData(prev => ({ ...prev, [collection]: prev[collection].filter(i => i._id !== id) }))
-      showToast('Deleted', 'success')
-    } catch (err) {
-      console.error(err)
-      showToast(err.response?.data?.error || 'Delete failed', 'error')
-    }
+  const deleteItem = (collection, id) => {
+    const target = (data[collection] || []).find((i) => i._id === id)
+    const label = target?.name || target?.category || target?.company || target?.degree || target?.label || target?.title || ''
+    setConfirmState({
+      title: 'Delete this item?',
+      message: label ? `"${label}" will be permanently deleted.` : 'This item will be permanently deleted.',
+      detail: 'This cannot be undone — you can re-add it later from this tab.',
+      confirmLabel: 'Delete',
+      icon: <Trash2 size={22} />,
+      onConfirm: async () => {
+        try {
+          // Resume CRUD lives on /api/resume-files (list-only alias is /api/resumes)
+          const path = collection === 'resumes' ? 'resume-files' : collection
+          await API.delete('/api/' + path + '/' + id)
+          setData(prev => ({ ...prev, [collection]: prev[collection].filter(i => i._id !== id) }))
+          showToast('Deleted', 'success')
+        } catch (err) {
+          console.error(err)
+          showToast(err.response?.data?.error || 'Delete failed', 'error')
+        }
+      },
+    })
   }
 
   const setMasterResume = async (id) => {
@@ -1226,21 +1254,41 @@ export default function AdminDashboard() {
     } catch (err) { console.error(err) }
   }
 
-  const deleteLead = async (id) => {
-    if (!confirm('Delete this lead?')) return
-    try {
-      await API.delete('/api/leads/' + id)
-      setLeads(prev => prev.filter(l => l._id !== id))
-    } catch (err) { console.error(err) }
+  const deleteLead = (id) => {
+    const target = leads.find((l) => l._id === id)
+    const label = target?.name || target?.email || target?.phone || ''
+    setConfirmState({
+      title: 'Delete this lead?',
+      message: label ? `"${label}" will be permanently deleted.` : 'This lead will be permanently deleted.',
+      detail: 'This cannot be undone.',
+      confirmLabel: 'Delete',
+      icon: <Trash2 size={22} />,
+      onConfirm: async () => {
+        try {
+          await API.delete('/api/leads/' + id)
+          setLeads(prev => prev.filter(l => l._id !== id))
+        } catch (err) { console.error(err) }
+      },
+    })
   }
 
-  const deleteMessage = async (id) => {
-    if (!confirm('Delete this message?')) return
-    try {
-      await API.delete('/api/messages/' + id)
-      setMessages(prev => prev.filter(m => m._id !== id))
-      if (selectedMessage?._id === id) setSelectedMessage(null)
-    } catch (err) { console.error(err) }
+  const deleteMessage = (id) => {
+    const target = messages.find((m) => m._id === id)
+    const label = target?.name || target?.subject || target?.email || ''
+    setConfirmState({
+      title: 'Delete this message?',
+      message: label ? `Delete the message from "${label}"?` : 'This message will be permanently deleted.',
+      detail: 'This cannot be undone.',
+      confirmLabel: 'Delete',
+      icon: <Trash2 size={22} />,
+      onConfirm: async () => {
+        try {
+          await API.delete('/api/messages/' + id)
+          setMessages(prev => prev.filter(m => m._id !== id))
+          if (selectedMessage?._id === id) setSelectedMessage(null)
+        } catch (err) { console.error(err) }
+      },
+    })
   }
 
   // Save the Job Sites credentials modal. Only sends fields the user actually
@@ -1328,7 +1376,7 @@ export default function AdminDashboard() {
   }
 
   const handleEndChat = (sessionId) => {
-    if (!confirm('End this chat?')) return
+    // Confirmation popup lives in LiveChatTab (styled modal, no native alert).
     const socket = chatSocketRef.current
     if (socket) socket.emit('admin:end-chat', { sessionId })
   }
@@ -1693,6 +1741,21 @@ export default function AdminDashboard() {
         setData={setData}
         setEditing={setEditing}
         setSaving={setSaving}
+      />
+
+      <ConfirmDialog
+        open={!!confirmState}
+        dark={dark}
+        icon={confirmState?.icon}
+        title={confirmState?.title}
+        message={confirmState?.message}
+        detail={confirmState?.detail}
+        confirmLabel={confirmState?.confirmLabel}
+        confirmIcon={<Trash2 size={15} />}
+        busy={confirmBusy}
+        busyLabel="Deleting…"
+        onCancel={() => setConfirmState(null)}
+        onConfirm={executeConfirmDialog}
       />
     </div>
   )

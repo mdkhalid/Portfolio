@@ -34,8 +34,6 @@ export default function AdminDashboard() {
   const [editing, setEditing] = useState(null)
   const [saving, setSaving] = useState(false)
   const [analytics, setAnalytics] = useState(null)
-  const [activities, setActivities] = useState([])
-  const [activitiesLoading, setActivitiesLoading] = useState(false)
   const [messages, setMessages] = useState([])
   const [selectedMessage, setSelectedMessage] = useState(null)
   const [leads, setLeads] = useState([])
@@ -178,6 +176,9 @@ export default function AdminDashboard() {
   const chatEndRef = useRef(null)
   const selectedChatRef = useRef(null)
   const chatMessagesRef = useRef({})
+  const [chatUnread, setChatUnread] = useState({})
+  const [chatTyping, setChatTyping] = useState({})
+  const chatTypingTimeoutsRef = useRef({})
 
   useEffect(() => {
     selectedChatRef.current = selectedChat
@@ -213,11 +214,30 @@ export default function AdminDashboard() {
       const cur = selectedChatRef.current
       if (cur && cur._id === sid) {
         setChatMessages(chatMessagesRef.current[sid])
+      } else if (data.message?.role === 'visitor') {
+        setChatUnread((prev) => ({ ...prev, [sid]: (prev[sid] || 0) + 1 }))
       }
+      // Keep the sidebar preview/count for this session live.
+      setChatActive((prev) => prev.map((c) => c._id === sid
+        ? { ...c, lastMessage: data.message, messageCount: (c.messageCount || 0) + 1 }
+        : c))
+    })
+
+    socket.on('chat:typing', (data) => {
+      const sid = data?.sessionId
+      if (!sid) return
+      setChatTyping((prev) => ({ ...prev, [sid]: true }))
+      clearTimeout(chatTypingTimeoutsRef.current[sid])
+      chatTypingTimeoutsRef.current[sid] = setTimeout(() => {
+        setChatTyping((prev) => { const next = { ...prev }; delete next[sid]; return next })
+      }, 2500)
     })
 
     socket.on('chat:closed', (data) => {
       setChatActive((prev) => prev.filter((c) => c._id !== data.sessionId))
+      setChatUnread((prev) => { const next = { ...prev }; delete next[data.sessionId]; return next })
+      setChatTyping((prev) => { const next = { ...prev }; delete next[data.sessionId]; return next })
+      clearTimeout(chatTypingTimeoutsRef.current[data.sessionId])
       delete chatMessagesRef.current[data.sessionId]
       const cur = selectedChatRef.current
       if (cur && cur._id === data.sessionId) {
@@ -228,15 +248,6 @@ export default function AdminDashboard() {
 
     return () => { socket.disconnect() }
   }, [activeTab, token, logout, navigate, showToast])
-
-  const refreshActivities = useCallback(async () => {
-    setActivitiesLoading(true)
-    try {
-      const { data } = await API.get('/api/activity')
-      setActivities(data)
-    } catch (err) { console.error(err) }
-    finally { setActivitiesLoading(false) }
-  }, [])
 
   const refreshJobSites = useCallback(async () => {
     setJobSitesLoading(true)
@@ -985,8 +996,7 @@ export default function AdminDashboard() {
   useEffect(() => {
     if (activeTab === 'analytics') {
       if (!analytics) API.get('/api/analytics/stats').then(r => setAnalytics(r.data)).catch(() => {})
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      refreshActivities()
+      // Activity feed (with filters/deletes) is owned by AnalyticsTab itself.
     }
     if (activeTab === 'messages') {
       API.get('/api/messages').then(r => setMessages(r.data)).catch(() => {})
@@ -1289,6 +1299,12 @@ export default function AdminDashboard() {
   // only renders and forwards events).
   const handleSelectChat = (session) => {
     setSelectedChat(session)
+    setChatUnread((prev) => {
+      if (!prev[session._id]) return prev
+      const next = { ...prev }
+      delete next[session._id]
+      return next
+    })
     if (chatMessagesRef.current[session._id]) {
       setChatMessages(chatMessagesRef.current[session._id])
     } else {
@@ -1406,16 +1422,17 @@ export default function AdminDashboard() {
           onInputChange={setChatInput}
           onSend={handleSendChatMessage}
           onEnd={handleEndChat}
+          unread={chatUnread}
+          typing={chatTyping}
         />
       )
       case 'analytics': return (
         <AnalyticsTab
           analytics={analytics}
-          activities={activities}
-          activitiesLoading={activitiesLoading}
+          API={API}
           dark={dark}
           now={now}
-          onRefresh={refreshActivities}
+          showToast={showToast}
         />
       )
       case 'jobs': return (

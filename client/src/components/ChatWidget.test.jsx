@@ -19,21 +19,29 @@ import ChatWidget from './ChatWidget'
 describe('ChatWidget', () => {
   beforeEach(() => {
     localStorage.clear()
+    sessionStorage.clear()
     socketMocks.io.mockClear()
     socketMocks.on.mockClear()
     socketMocks.emit.mockClear()
   })
 
-  it('opens the join form and persists a visitorId', () => {
+  it('opens the join form and persists a per-tab visitorId', () => {
     render(<ChatWidget />)
     fireEvent.click(screen.getByRole('button'))
     expect(screen.getByPlaceholderText('Your name')).toBeInTheDocument()
-    const visitorId = localStorage.getItem('visitorId')
+    const visitorId = sessionStorage.getItem('visitorId')
     expect(visitorId).toBeTruthy()
   })
 
+  it('prefills the saved visitor name', () => {
+    localStorage.setItem('visitorName', 'Grace')
+    render(<ChatWidget />)
+    fireEvent.click(screen.getByRole('button'))
+    expect(screen.getByPlaceholderText('Your name')).toHaveValue('Grace')
+  })
+
   it('reuses the stored visitorId on connect', () => {
-    localStorage.setItem('visitorId', 'visitor-123')
+    sessionStorage.setItem('visitorId', 'visitor-123')
     render(<ChatWidget />)
     fireEvent.click(screen.getByRole('button'))
     expect(socketMocks.io).toHaveBeenCalledWith(
@@ -55,6 +63,6 @@ describe('ChatWidget', () => {
     connectHandler()
     fireEvent.change(screen.getByPlaceholderText('Your name'), { target: { value: 'Ada' } })
     fireEvent.click(screen.getByText('Start Chat'))
-    expect(socketMocks.emit).toHaveBeenCalledWith('visitor:join', { name: 'Ada' })
+    expect(socketMocks.emit).toHaveBeenCalledWith('visitor:join', expect.objectContaining({ name: 'Ada', pagePath: expect.any(String) }))
   })
 })

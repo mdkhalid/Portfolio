@@ -12,12 +12,14 @@ export default function LiveChatPage() {
   const { dark, toggle } = useTheme()
   const navigate = useNavigate()
   const [connected, setConnected] = useState(false)
-  const [name, setName] = useState('')
+  const [name, setName] = useState(() => localStorage.getItem('visitorName') || '')
   const [joined, setJoined] = useState(false)
   const [status, setStatus] = useState(null)
   const [messages, setMessages] = useState([])
   const [input, setInput] = useState('')
   const messagesEndRef = useRef(null)
+  const lastTypingRef = useRef(0)
+  const joinedRef = useRef(false)
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -28,21 +30,33 @@ export default function LiveChatPage() {
   }, [messages])
 
   useEffect(() => {
-    let visitorId = localStorage.getItem('visitorId')
+    // Per-tab identity (sessionStorage) — see ChatWidget for rationale.
+    // (Stored "undefined" strings from older builds are treated as invalid.)
+    const storedId = sessionStorage.getItem('visitorId')
+    let visitorId = storedId && storedId !== 'undefined' && storedId.length >= 8 ? storedId : null
     if (!visitorId) {
-      visitorId = crypto.randomUUID()
-      localStorage.setItem('visitorId', visitorId)
+      visitorId = typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : Array.from(crypto.getRandomValues(new Uint8Array(16))).map((b) => b.toString(16).padStart(2, '0')).join('')
+      sessionStorage.setItem('visitorId', visitorId)
     }
 
     socket = io(window.location.origin, {
       query: { role: 'visitor', visitorId },
     })
 
-    socket.on('connect', () => setConnected(true))
+    socket.on('connect', () => {
+      setConnected(true)
+      const savedName = localStorage.getItem('visitorName')
+      if (joinedRef.current && savedName) {
+        socket.emit('visitor:join', { name: savedName, pagePath: window.location.pathname })
+      }
+    })
     socket.on('disconnect', () => setConnected(false))
 
     socket.on('chat:status', (data) => {
       setStatus(data)
+      joinedRef.current = data.status !== 'unavailable'
       setJoined(true)
     })
 
@@ -55,6 +69,7 @@ export default function LiveChatPage() {
     })
 
     socket.on('chat:closed', (data) => {
+      joinedRef.current = false
       setMessages((prev) => [...prev, {
         role: 'system',
         content: data?.reason === 'ended_by_admin' ? 'Chat ended by support agent.' : 'Chat ended.',
@@ -73,8 +88,10 @@ export default function LiveChatPage() {
   }, [])
 
   const handleJoin = () => {
-    if (!name.trim()) return
-    socket.emit('visitor:join', { name: name.trim() })
+    const trimmed = name.trim()
+    if (!trimmed) return
+    localStorage.setItem('visitorName', trimmed)
+    socket.emit('visitor:join', { name: trimmed, pagePath: window.location.pathname })
   }
 
   const handleSend = () => {
@@ -249,7 +266,14 @@ export default function LiveChatPage() {
               }`}>
                 <textarea
                   value={input}
-                  onChange={(e) => setInput(e.target.value)}
+                  onChange={(e) => {
+                    setInput(e.target.value)
+                    const nowMs = Date.now()
+                    if (status?.status === 'active' && nowMs - lastTypingRef.current > 2000) {
+                      lastTypingRef.current = nowMs
+                      socket.emit('visitor:typing')
+                    }
+                  }}
                   onKeyDown={handleKeyDown}
                   placeholder="Type your message..."
                   rows={1}

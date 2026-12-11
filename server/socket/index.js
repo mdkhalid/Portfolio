@@ -25,6 +25,20 @@ function safeHandler(socket, name, fn) {
   };
 }
 
+// Visitor identity helpers: every concurrent visitor gets a distinct,
+// human-readable label in the admin UI even when they skip their name.
+const cleanName = (raw) => String(raw || '').replace(/\s+/g, ' ').trim().slice(0, 50);
+const codeFromVisitorId = (visitorId) =>
+  String(visitorId || '').replace(/[^a-zA-Z0-9]/g, '').slice(0, 6).toUpperCase() || 'XXXXXX';
+const displayNameFor = (session) => {
+  const n = cleanName(session?.visitorName);
+  return n && n.toLowerCase() !== 'guest' ? n : `Guest-${codeFromVisitorId(session?.visitorId)}`;
+};
+const cleanPagePath = (raw) => {
+  const p = String(raw || '').trim();
+  return p.startsWith('/') ? p.slice(0, 200) : '';
+};
+
 function setupSocket(server, onIO) {
   const parseList = (val) =>
     (val || '')
@@ -44,12 +58,26 @@ function setupSocket(server, onIO) {
   // Hand the Socket.io instance to the worker for live apply progress.
   if (onIO) onIO(io);
 
+  // Any waiting/active sessions from a previous process are unreachable (their
+  // sockets died with it) — close them so they don't block the 3 chat slots.
+  ChatSession.updateMany(
+    { status: { $in: ['active', 'waiting'] } },
+    {
+      $set: { status: 'closed', endedAt: new Date(), socketId: '' },
+      $push: { messages: { role: 'system', content: 'Chat session ended (server restarted)', timestamp: new Date() } },
+    }
+  ).then((r) => { if (r.modifiedCount) console.log(`[socket] closed ${r.modifiedCount} stale chat session(s) from previous run`); })
+    .catch((e) => console.error('[socket] stale session cleanup failed:', e.message));
+
   let adminConnected = false;
   let adminCount = 0;
 
   io.on('connection', async (socket) => {
     const role = socket.handshake.auth?.role || socket.handshake.query?.role || 'visitor';
-    const visitorId = socket.handshake.query?.visitorId || socket.id;
+    // Guard against poisoned persisted IDs (older clients could store the
+    // literal string "undefined", collapsing every visitor into one session).
+    const rawVid = String(socket.handshake.query?.visitorId || '').trim();
+    const visitorId = (!rawVid || rawVid === 'undefined' || rawVid === 'null') ? socket.id : rawVid.slice(0, 100);
 
     if (role === 'admin') {
       // Admin connections must present a valid JWT (same token used for the REST admin API)
@@ -100,14 +128,17 @@ function setupVisitorHandlers(io, socket) {
   const { visitorId } = socket.data;
 
   socket.on('visitor:join', safeHandler(socket, 'visitor:join', async (data) => {
-    const name = data?.name?.trim() || 'Guest';
+    const name = cleanName(data?.name);
+    const pagePath = cleanPagePath(data?.pagePath);
 
     const existing = await ChatSession.findOne({ visitorId, status: { $in: ['waiting', 'active'] } });
     if (existing) {
       existing.socketId = socket.id;
-      existing.visitorName = name;
+      if (name) existing.visitorName = name;
+      if (pagePath) existing.metadata = { ...(existing.metadata || {}), pagePath };
       await existing.save();
-      socket.emit('chat:status', { status: existing.status, queuePosition: existing.queuePosition, sessionId: existing._id, adminAvailable: true });
+      socket.data.sessionId = existing._id.toString();
+      socket.emit('chat:status', { status: existing.status, queuePosition: existing.queuePosition, sessionId: existing._id, adminAvailable: true, displayName: displayNameFor(existing), code: codeFromVisitorId(visitorId) });
       if (existing.messages?.length) socket.emit('chat:history', existing.messages);
       broadcastState(io);
       return;
@@ -125,14 +156,16 @@ function setupVisitorHandlers(io, socket) {
 
     const session = await ChatSession.create({
       visitorId,
-      visitorName: name,
+      visitorName: name || 'Guest',
+      metadata: pagePath ? { pagePath } : {},
       socketId: socket.id,
       status: isActive ? 'active' : 'waiting',
       queuePosition: isActive ? 0 : (await ChatSession.countDocuments({ status: 'waiting' })) + 1,
       startedAt: isActive ? new Date() : undefined,
     });
+    socket.data.sessionId = session._id.toString();
 
-    socket.emit('chat:status', { status: session.status, queuePosition: session.queuePosition, sessionId: session._id, adminAvailable: true });
+    socket.emit('chat:status', { status: session.status, queuePosition: session.queuePosition, sessionId: session._id, adminAvailable: true, displayName: displayNameFor(session), code: codeFromVisitorId(visitorId) });
 
     if (isActive) {
       io.to('admin-room').emit('chat:new', formatSession(session));
@@ -152,15 +185,17 @@ function setupVisitorHandlers(io, socket) {
       return;
     }
 
-    const msg = { role: 'visitor', name: session.visitorName, content, timestamp: new Date() };
+    const msg = { role: 'visitor', name: displayNameFor(session), content, timestamp: new Date() };
     session.messages.push(msg);
     await session.save();
 
     io.to('admin-room').emit('chat:message', { sessionId: session._id, message: msg });
+    broadcastState(io);
   }));
 
   socket.on('visitor:typing', () => {
-    io.to('admin-room').emit('chat:typing', { sessionId: socket.data.sessionId || visitorId });
+    if (!socket.data.sessionId) return;
+    io.to('admin-room').emit('chat:typing', { sessionId: socket.data.sessionId, visitorId });
   });
 
   socket.on('disconnect', safeHandler(socket, 'visitor:disconnect', async () => {
@@ -232,7 +267,8 @@ async function promoteNext(io) {
 
   const visitorSocket = findVisitorSocket(io, next.visitorId);
   if (visitorSocket) {
-    visitorSocket.emit('chat:status', { status: 'active', queuePosition: 0, sessionId: next._id });
+    visitorSocket.data.sessionId = next._id.toString();
+    visitorSocket.emit('chat:status', { status: 'active', queuePosition: 0, sessionId: next._id, displayName: displayNameFor(next), code: codeFromVisitorId(next.visitorId) });
     visitorSocket.emit('chat:message', { role: 'system', content: 'An agent is now connected with you.' });
   }
 
@@ -262,6 +298,9 @@ function formatSession(session) {
     _id: session._id,
     visitorId: session.visitorId,
     visitorName: session.visitorName,
+    displayName: displayNameFor(session),
+    code: codeFromVisitorId(session.visitorId),
+    pagePath: session.metadata?.pagePath || '',
     status: session.status,
     queuePosition: session.queuePosition,
     messageCount: session.messages?.length || 0,

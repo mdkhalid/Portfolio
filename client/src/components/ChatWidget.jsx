@@ -6,7 +6,7 @@ import { MessageCircle, X, Send, Bot, User, Loader2, Clock, AlertCircle, Refresh
 export default function ChatWidget() {
   const [open, setOpen] = useState(false)
   const [step, setStep] = useState('name') // name | joined | unavailable
-  const [name, setName] = useState('')
+  const [name, setName] = useState(() => localStorage.getItem('visitorName') || '')
   const [messages, setMessages] = useState([])
   const [input, setInput] = useState('')
   const [connected, setConnected] = useState(false)
@@ -14,6 +14,8 @@ export default function ChatWidget() {
   const [, setAdminAvailable] = useState(true)
   const socketRef = useRef(null)
   const messagesEndRef = useRef(null)
+  const lastTypingRef = useRef(0)
+  const joinedRef = useRef(false)
   const joined = step === 'joined'
   const unavailable = step === 'unavailable'
 
@@ -21,10 +23,16 @@ export default function ChatWidget() {
     if (!open) return
     if (socketRef.current?.connected) return
 
-    let visitorId = localStorage.getItem('visitorId')
+    // Per-tab identity (sessionStorage, not localStorage) so each tab/window
+    // is a distinct visitor the admin can tell apart; the name is remembered.
+    // (Stored "undefined" strings from older builds are treated as invalid.)
+    const storedId = sessionStorage.getItem('visitorId')
+    let visitorId = storedId && storedId !== 'undefined' && storedId.length >= 8 ? storedId : null
     if (!visitorId) {
-      visitorId = crypto.randomUUID()
-      localStorage.setItem('visitorId', visitorId)
+      visitorId = typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : Array.from(crypto.getRandomValues(new Uint8Array(16))).map((b) => b.toString(16).padStart(2, '0')).join('')
+      sessionStorage.setItem('visitorId', visitorId)
     }
 
     const socket = io(window.location.origin, {
@@ -32,14 +40,23 @@ export default function ChatWidget() {
     })
     socketRef.current = socket
 
-    socket.on('connect', () => setConnected(true))
+    socket.on('connect', () => {
+      setConnected(true)
+      // Auto-rejoin after a reconnect (e.g. backend restart) using the saved name.
+      const savedName = localStorage.getItem('visitorName')
+      if (joinedRef.current && savedName) {
+        socket.emit('visitor:join', { name: savedName, pagePath: window.location.pathname })
+      }
+    })
     socket.on('disconnect', () => setConnected(false))
-    socket.on('chat:status', (data) => { 
-      setStatus(data); 
+    socket.on('chat:status', (data) => {
+      setStatus(data);
       if (data.status === 'unavailable') {
+        joinedRef.current = false;
         setStep('unavailable');
         setAdminAvailable(false);
       } else {
+        joinedRef.current = true;
         setStep('joined');
         setAdminAvailable(true);
       }
@@ -47,6 +64,7 @@ export default function ChatWidget() {
     socket.on('chat:history', (history) => setMessages(history || []))
     socket.on('chat:message', (msg) => setMessages((p) => [...p, msg]))
     socket.on('chat:closed', (data) => {
+      joinedRef.current = false
       setMessages((p) => [...p, { role: 'system', content: data?.reason === 'ended_by_admin' ? 'Chat ended by support agent.' : 'Chat ended.', timestamp: new Date() }])
       setStatus((p) => ({ ...p, status: 'closed' }))
     })
@@ -65,8 +83,19 @@ export default function ChatWidget() {
   useEffect(() => { messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [messages])
 
   const handleJoin = () => {
-    if (!name.trim() || !connected) return
-    socketRef.current?.emit('visitor:join', { name: name.trim() })
+    const trimmed = name.trim()
+    if (!trimmed || !connected) return
+    localStorage.setItem('visitorName', trimmed)
+    socketRef.current?.emit('visitor:join', { name: trimmed, pagePath: window.location.pathname })
+  }
+
+  const handleInputChange = (e) => {
+    setInput(e.target.value)
+    const nowMs = Date.now()
+    if (joined && nowMs - lastTypingRef.current > 2000) {
+      lastTypingRef.current = nowMs
+      socketRef.current?.emit('visitor:typing')
+    }
   }
 
   const handleSend = () => {
@@ -188,7 +217,7 @@ export default function ChatWidget() {
               {status?.status === 'active' && (
                 <div className="flex-shrink-0 border-t border-gray-200 dark:border-gray-700 p-3">
                   <div className="flex items-end gap-2 rounded-xl border border-gray-200 dark:border-gray-700 p-1.5 focus-within:border-emerald-500 bg-gray-50 dark:bg-gray-800">
-                    <textarea value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={handleKeyDown}
+                    <textarea value={input} onChange={handleInputChange} onKeyDown={handleKeyDown}
                       placeholder="Type a message..." rows={1}
                       className="flex-1 resize-none outline-none text-sm py-1.5 px-2 max-h-20 bg-transparent text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500" />
                     <button onClick={handleSend} disabled={!input.trim()}

@@ -1,0 +1,103 @@
+# Production Readiness Audit — 12 Dec 2026
+
+> **Verdict: Close, but not prod-ready yet.** The codebase is well-hardened
+> for a portfolio-scale launch; fix the blockers below, do the deployment
+> (`DEPLOYMENT_AND_SCALING.md`), and it is ready for real visitors.
+> Work through this checklist tomorrow in order.
+
+---
+
+## Evidence gathered (12 Dec 2026)
+
+| Check | Result |
+|---|---|
+| Server tests | ✅ **81/81 passed** (4 suites, Jest, `--runInBand`) |
+| Client tests | ✅ **18/18 passed** (5 files, Vitest) |
+| Client build | ✅ passes (one pre-existing chunk warning: `BentoHome` dynamic+static import; largest chunk ~595 KB) |
+| Security middleware | ✅ Helmet CSP/HSTS (prod), CORS whitelist + credentials, NoSQL sanitize, HPP, compression, 100 KB body limit, global + per-route rate limits |
+| Auth | ✅ bcrypt, 5-attempt/15-min lockout, JWT rotation support, `tokenVersion` invalidation on password change, rotating httpOnly refresh cookies (`Secure` in prod), CSRF double-submit |
+| Error handling | ✅ Prod responses never leak stacks/messages; infra failures → 503; logs PII-scrubbed (`middleware/errorHandler.js`) |
+| Startup guards | ✅ Refuses weak/short `JWT_SECRET` (≥32 chars enforced) or missing `MONGODB_URI` |
+| Local secrets | ✅ Local `JWT_SECRET` is strong (not weak-listed), length ≥ 32; `ANALYTICS_SALT` set |
+| Lint | ⚠️ 1 pre-existing error in `AdminDashboard.jsx` Jobs effect (`set-state-in-effect`, line ~1008) + 9 warnings; new tab files are clean |
+| TODO/FIXME in server code | ✅ none (only false positives in lockfile/comments) |
+| Console logging | ⚠️ 52 `console.*` sites in server routes/services/socket/queue — no structured logger/Sentry yet |
+| Node version pinning | ❌ No `engines` in either `package.json`, no `.nvmrc` (Vite 8 needs Node 20.19+/22.12+) |
+| SEO files | ❌ No `sitemap.xml` / `robots.txt` / web manifest yet |
+| Error tracking | ❌ No Sentry (or equivalent) on client or server |
+| DB size | ✅ 26 collections, **3.1 MB data** — fits Atlas M0 (512 MB) with huge headroom |
+| Chat sessions | ✅ 16 sessions, all `closed` (no stale actives after startup cleanup was added) |
+
+### Dependency audit (executed, `--omit=dev`)
+- **Server: 21 vulnerabilities — 5 moderate, 13 high, 3 critical.**
+  Critical: `mongodb` driver (SRV validation / timeout reply exposure),
+  `mongoose` (connection-level `sanitizeFilter` not applied; discriminator
+  `__t` casting bypass), `proxy-addr` (IP spoofing via IPv4-mapped IPv6 trust
+  — relevant because `TRUST_PROXY=1` on Render feeds rate-limit/analytics IPs).
+  Highs include `ws`/`engine.io` (socket.io chain), `multer`, `compression`,
+  `body-parser`, `nodemailer`, `puppeteer`/`chromium-bidi`/`zod`, `adm-zip`.
+- **Client: 14 vulnerabilities — 1 low, 2 moderate, 11 high, 0 critical.**
+  Includes `axios`, `dompurify`, `react-router`, `vite`, `ws` (via engine.io-client).
+- Many are transitive; expect a mix of `npm audit fix` and direct bumps of
+  `mongoose`/`mongodb`, `socket.io`, `multer`, `axios`, `dompurify`,
+  `react-router`, `vite`. **Re-run both test suites + build after patching.**
+
+---
+
+## 🔴 Blockers — fix tomorrow, in this order
+
+- [ ] **1. Change the admin password.** ⚠️ Verified 12 Dec: the live DB admin
+      password **is still the seed default** (`admin123`, documented in
+      README/seed). Dashboard → Change Password (invalidates all sessions via
+      `tokenVersion`). Verify the old password no longer logs in.
+- [ ] **2. Patch dependencies.** `npm audit fix` in `server/` and `client/`,
+      bump direct deps listed above as needed, commit lockfiles, then:
+      server `npm test` (81), client `npm test` (18), client `npm run build` — all green.
+- [ ] **3. Pin Node versions.** Add `engines` (Node ≥20.19 or 22 LTS) to both
+      `package.json` files + a root `.nvmrc`; confirm Render/Vercel pick it up.
+- [ ] **4. Deploy per `DEPLOYMENT_AND_SCALING.md`** (Atlas → Upstash → Render →
+      Vercel, `CLIENT_URL`, replace `YOUR-BACKEND` in `client/vercel.json`),
+      then run that doc's §8 verification checklist.
+- [ ] **5. Observability:** uptime check on `/api/health` + Sentry (free tier)
+      on client and server; goal: never learn about breakage from visitors.
+- [ ] **6. Backups:** Atlas scheduled snapshots (or weekly `mongodump` to
+      private storage) **and one tested restore**.
+- [ ] **7. Trust/SEO basics:** `sitemap.xml` + `robots.txt` in `client/public/`,
+      short Privacy page (hashed-IP analytics, chat/contact retention).
+- [ ] **8. Contact email:** set `EMAIL_USER`/`EMAIL_PASS` in Render env so
+      contact submissions notify you (SMTP app password).
+
+## 🟡 Fix soon after launch (scaling/maintainability)
+- [ ] Atomic analytics upsert (`$inc`/`$addToSet` + `findOneAndUpdate` upsert) — current read-modify-write loses counts under concurrency; also replace deprecated Mongoose `new:` option with `returnDocument: 'after'` (warnings in test output)
+- [ ] Edge cache headers (`s-maxage=60, stale-while-revalidate=300`) on public GETs (profile/skills/projects/…)
+- [ ] Retention pruning for `generatedresumes` (144 docs/2.8 MB today) and `aiusages` (892 docs)
+- [ ] Fix the pre-existing `AdminDashboard.jsx` lint error (Jobs-tab effect, `set-state-in-effect`); continue extracting dashboard tabs (file is 1,654 lines; `BentoHome.jsx` 726)
+- [ ] Structured logging behind the existing PII scrubber (or ship console logs to a drain via Sentry/log service)
+
+## Architecture assessment
+
+**Modular monolith** — Express API + Socket.io + Bull worker + scheduler in
+one process (`server/server.js`), layered as thin routes → controllers
+(CRUD factory; singleton pattern for Profile) → models/services/adapters/
+queue/socket; React SPA with lazy routes and extracted admin tabs.
+
+| Area | Rating | Basis |
+|---|---|---|
+| Security | 8/10 | Layered middleware + auth design; deducted for dep audit + default password |
+| Functionality & tests | 8/10 | Broad feature set (portfolio, blog/postmortems, live chat, ATS, AI chat, social publisher, job automation); 99 tests passing |
+| Scalability today | 4/10 | Single instance, in-memory limiters, uncached reads, analytics race, ephemeral uploads |
+| Scalability path | 8/10 | Boundaries already allow splitting worker/realtime, Redis adapter, edge cache — see `DEPLOYMENT_AND_SCALING.md` §5 |
+| Maintainability | 6.5/10 | Consistent patterns + tests; deducted for god components (`AdminDashboard` 1,654 lines, `BentoHome` 726), console logging, unpinned Node |
+| Observability/ops | 3/10 | Health endpoint + scrubbed console logs only; no Sentry/backups/uptime yet |
+
+**Why the monolith is still the right call:** at portfolio scale it deploys
+as one service with zero inter-service latency/failure modes, and the
+existing module boundaries (queue/, socket/, adapters/, services/) are
+exactly the seams along which it can be split later when metrics demand it.
+
+## Sign-off criteria (all must be true before promoting the link)
+- [ ] Admin password changed and verified (old default rejected)
+- [ ] `npm audit` criticals/highs addressed or explicitly risk-accepted; both test suites + build green on the patched tree
+- [ ] Production URLs live (Vercel + Render + Atlas), §8 checklist in `DEPLOYMENT_AND_SCALING.md` fully passed
+- [ ] Uptime check + at least one tested backup/restore in place
+- [ ] `sitemap.xml`/`robots.txt` and Privacy page live

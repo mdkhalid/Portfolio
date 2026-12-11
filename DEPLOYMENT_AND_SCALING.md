@@ -193,3 +193,50 @@ Frontend (Vercel): **none** for the proxy setup. (`VITE_API_URL` exists in code 
 
 ## 9. Rollback
 Local development is unaffected (Vite proxy in `client/vite.config.js`). If a deploy misbehaves: Vercel → Deployments → previous deployment *Promote*; Render → revert env/deploy previous commit. Atlas data is untouched by frontend deploys (don't re-run `npm run seed` against production — it is destructive and resets the admin account).
+
+---
+
+## 10. From portfolio demo to real-user product
+
+Deployment (above) makes it *reachable*; this section makes it *ready for
+real users*, and is the order to harden things as traffic and features grow.
+
+### 10.1 Production-readiness checklist (before sharing the link widely)
+- [ ] **Custom domain** on Vercel + Render (`app.`/`api.` subdomains), HTTPS is automatic on both; redirect www → apex
+- [ ] **Always-on backend** (Phase 1 paid instance) — no cold-start waits for first visitors
+- [ ] **Admin account secured:** password changed from any seed default (`admin123`), strong unique password; secrets only in host env vars, never committed (server refuses weak/short `JWT_SECRET` at boot)
+- [ ] **Backups:** Atlas scheduled snapshots (M10) or a weekly `mongodump` to private storage — and *test one restore* before you need it
+- [ ] **Monitoring:** uptime check on `/api/health` (e.g. UptimeRobot free) with alerts; watch Render/Atlas/Vercel usage dashboards; add Sentry (free tier, frontend + backend — not yet installed) for error tracking
+- [ ] **Email that actually arrives:** set `EMAIL_USER`/`EMAIL_PASS` (SMTP app password) so contact-form submissions notify you, not just sit in the dashboard
+- [ ] **Privacy basics:** analytics already hashes IPs (`ANALYTICS_SALT`) and stores no raw IPs in analytics — publish a short Privacy page (what's stored: contact messages, chat transcripts, hashed analytics; retention: activity log prunes to 500, define retention for messages/leads/chats); only essential cookies are used (auth/CSRF)
+- [ ] **SEO/discoverability:** add `client/public/sitemap.xml` + `robots.txt` (not yet present); OG/meta tags already exist via the SEO component
+- [ ] **Data hygiene at launch:** test chats/activities already cleaned; prune `generatedresumes`/`aiusages` on a retention schedule; never run `npm run seed` in production
+- [ ] **Abuse readiness:** rate limits exist on auth/contact/chat/tracking; add CAPTCHA only if spam actually appears (don't add friction preemptively)
+
+### 10.2 Adding features going forward (follow the existing patterns)
+The codebase is a **modular monolith** — new features slot into established
+seams instead of bolting on new servers:
+
+| You want to add… | Follow this existing pattern |
+|---|---|
+| A new content type (CRUD) | Model in `server/models/` → controller via the `createCrudController` factory (`server/controllers/shared`) → thin route wrapper in `server/routes/` → register in `server/server.js` (public GET only if intended; mutations = `auth` + `csrfProtection`) → Jest tests in `server/__tests__/` |
+| A singleton/settings doc | The Profile pattern (`controllers/profile.js`): `findOne` upsert, explicit `ALLOWED_FIELDS` whitelist + sanitize/validate |
+| An admin screen | Extracted tab: component in `client/src/features/admin/tabs/`, register in `tabs.js`, props pattern documented in that folder's `README.md`; data via `lib/api.js` |
+| A visitor page | Lazy route in `client/src/App.jsx` (keeps the initial bundle small) |
+| Realtime behaviour | Namespaced Socket.io events in `server/socket/index.js` (`visitor:*`, `chat:*`, `admin:*`) via `safeHandler`; dashboard handler + tab UI; always route by `sessionId`, never by "the connected user" |
+| Background/long work | Bull queue job (`server/queue/`) executed by the worker — never in the request path; external integrations as adapters/services (`server/adapters/`, `server/services/`), like the job-site and social-publisher integrations |
+| File uploads | Object storage (Vercel Blob, Phase 2), store only the URL in Mongo — never new disk-path uploads (ephemeral in production) |
+| AI features | Provider selection via `Profile.aiProvider` / `getAIClient`; respect the `JOB_AI_*` / `AiUsage` budget caps |
+
+**Per-feature checklist:** document new env vars in `server/.env.example` ·
+server tests + client component tests · admin UI if content-managed ·
+an `Activity` entry if the event is admin-notable · update README's feature
+table (and this guide if architecture changes) · ship through the same
+GitHub → Render/Vercel pipeline.
+
+**When to split services (Phase 3 triggers):** extract the **worker** when
+job-automation RAM/CPU contends with web traffic; extract/scale **realtime**
+when a second backend instance is needed (Socket.io Redis adapter); extract
+anything else only when metrics (p95 latency, memory, Atlas CPU) demand it.
+The current boundaries (routes/controllers/services/queue/socket) are
+already drawn so those extractions are moves, not rewrites.

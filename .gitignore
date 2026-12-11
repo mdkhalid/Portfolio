@@ -10,3 +10,7 @@ server/__tmp-*
 server/data/browser_profiles/*
 server/data/
 suggestion.md
+
+# LinkedIn profile analysis artifacts (local only, not committed)
+LinkedIn-Profile-Analysis-Mohammad-Khalid.md
+linkedin-authwall.png

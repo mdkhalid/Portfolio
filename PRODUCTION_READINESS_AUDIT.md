@@ -19,11 +19,11 @@
 | Error handling | ✅ Prod responses never leak stacks/messages; infra failures → 503; logs PII-scrubbed (`middleware/errorHandler.js`) |
 | Startup guards | ✅ Refuses weak/short `JWT_SECRET` (≥32 chars enforced) or missing `MONGODB_URI` |
 | Local secrets | ✅ Local `JWT_SECRET` is strong (not weak-listed), length ≥ 32; `ANALYTICS_SALT` set |
-| Lint | ⚠️ 1 pre-existing error in `AdminDashboard.jsx` Jobs effect (`set-state-in-effect`, line ~1008) + 9 warnings; new tab files are clean |
+| Lint | ✅ **0 errors** (10 pre-existing exhaustive-deps warnings) — fixed 13 Dec (was 1 `set-state-in-effect` error + warnings on 12 Dec) |
 | TODO/FIXME in server code | ✅ none (only false positives in lockfile/comments) |
 | Console logging | ⚠️ 52 `console.*` sites in server routes/services/socket/queue — no structured logger/Sentry yet |
-| Node version pinning | ❌ No `engines` in either `package.json`, no `.nvmrc` (Vite 8 needs Node 20.19+/22.12+) |
-| SEO files | ❌ No `sitemap.xml` / `robots.txt` / web manifest yet |
+| Node version pinning | ✅ Done 13 Dec — `engines.node >=20.19.0` in both `package.json` files + `.nvmrc` (22) in `server/` and `client/` |
+| SEO files | ✅ Done 13 Dec — `client/public/sitemap.xml` + `robots.txt` + Privacy page at `/privacy` (placeholder domain until deploy); web manifest still absent (optional, non-blocking) |
 | Error tracking | ❌ No Sentry (or equivalent) on client or server |
 | DB size | ✅ 26 collections, **3.1 MB data** — fits Atlas M0 (512 MB) with huge headroom |
 | Chat sessions | ✅ 16 sessions, all `closed` (no stale actives after startup cleanup was added) |
@@ -38,13 +38,17 @@
   `body-parser`, `nodemailer`, `puppeteer`/`chromium-bidi`/`zod`, `adm-zip`.
 - **Client: 14 vulnerabilities — 1 low, 2 moderate, 11 high, 0 critical.**
   Includes `axios`, `dompurify`, `react-router`, `vite`, `ws` (via engine.io-client).
-- **Update 13 Dec 2026:** after a fresh `npm install` from the committed
-  lockfiles, the non-breaking fixes are already included — **server: 4
-  remaining** (`nodemailer` high; `bull`, `sanitize-html`, `uuid` moderate —
-  all need deliberate major-version upgrades, test carefully), **client:
-  2 low** (`mermaid`/`katex`, major bump). Server tests 81/81 and client
-  tests 18/18 + build pass on patched trees (one flaky server test passed
-  on rerun). Note: server tests need `MONGODB_URI=mongodb://127.0.0.1:27017/portfolio_test` on Windows (localhost→IPv6 vs IPv4-only mongod).
+- **Update 13 Dec 2026:** non-breaking `npm audit fix` (verified in a temp
+  copy against the committed lockfiles, then re-audited) drops **server
+  21→4** (`nodemailer` high; `bull`, `sanitize-html`, `uuid` moderate — all
+  need deliberate major-version upgrades, test carefully) and **client
+  14→2 low** (`mermaid`/`katex`, major bump). ⚠️ Those patched lockfiles are
+  **not committed yet** — the repo lockfiles still audit at 21/14 until
+  `npm audit fix` is run in-repo and the regenerated locks are committed
+  (see blocker #2). Server tests 81/81 and client tests 18/18 + build pass
+  on patched trees (one flaky server test passed on rerun). Note: server
+  tests need `MONGODB_URI=mongodb://127.0.0.1:27017/portfolio_test` on
+  Windows (localhost→IPv6 vs IPv4-only mongod).
 - Many are transitive; expect a mix of `npm audit fix` and direct bumps of
   `mongoose`/`mongodb`, `socket.io`, `multer`, `axios`, `dompurify`,
   `react-router`, `vite`. **Re-run both test suites + build after patching.**
@@ -57,11 +61,14 @@
       password **is still the seed default** (`admin123`, documented in
       README/seed). Dashboard → Change Password (invalidates all sessions via
       `tokenVersion`). Verify the old password no longer logs in.
-- [ ] **2. Patch dependencies.** ◐ Non-breaking fixes verified 13 Dec (fresh
-      installs from committed lockfiles; tests + build green). Remaining:
-      deliberate major upgrades for server `nodemailer`/`bull`/`sanitize-html`/
-      `uuid` and client `mermaid` — upgrade one at a time, re-run both test
-      suites + build after each, commit lockfiles.
+- [ ] **2. Patch dependencies.** ◐ Non-breaking `npm audit fix` verified
+      13 Dec in a temp copy (server 21→4, client 14→2; tests + build green
+      on patched trees). ⚠️ **Patched lockfiles are NOT committed yet** —
+      the repo lockfiles still audit at server 21 / client 14. Remaining:
+      run `npm audit fix` in `server/` and `client/`, commit the regenerated
+      lockfiles, re-run both test suites + build; then deliberate major
+      upgrades one at a time for server `nodemailer`/`bull`/`sanitize-html`/
+      `uuid` and client `mermaid`, re-testing after each.
 - [x] **3. Pin Node versions.** ✅ Done 13 Dec: `engines.node >=20.19.0` in
       both `package.json` files + `.nvmrc` (22) in `server/` and `client/`.
       Confirm Render/Vercel pick it up at deploy time.
@@ -87,6 +94,7 @@
 - [ ] Retention pruning for `generatedresumes` (144 docs/2.8 MB today) and `aiusages` (892 docs)
 - [x] Fix the pre-existing `AdminDashboard.jsx` lint **error** ✅ Done 13 Dec — tab loaders deferred via `queueMicrotask` in the Jobs-tab effect; lint now **0 errors** (10 pre-existing exhaustive-deps warnings remain). Still TODO: continue extracting dashboard tabs (file is 1,654 lines; `BentoHome.jsx` 726)
 - [ ] Structured logging behind the existing PII scrubber (or ship console logs to a drain via Sentry/log service)
+- [x] Destructive-seed production guard ✅ Done 13 Dec — `server/seed.js` now refuses to run with `NODE_ENV=production` (unless `ALLOW_PROD_SEED=true`) before connecting, so a stray `npm run seed` on the deployed host cannot wipe collections or reset the admin password to the seed default (blocker #1)
 
 ## Architecture assessment
 
@@ -99,9 +107,9 @@ queue/socket; React SPA with lazy routes and extracted admin tabs.
 |---|---|---|
 | Security | 8/10 | Layered middleware + auth design; deducted for dep audit + default password |
 | Functionality & tests | 8/10 | Broad feature set (portfolio, blog/postmortems, live chat, ATS, AI chat, social publisher, job automation); 99 tests passing |
-| Scalability today | 4/10 | Single instance, in-memory limiters, uncached reads, analytics race, ephemeral uploads |
+| Scalability today | 4/10 | Single instance, in-memory limiters, ephemeral uploads (edge cache + atomic analytics done 13 Dec) |
 | Scalability path | 8/10 | Boundaries already allow splitting worker/realtime, Redis adapter, edge cache — see `DEPLOYMENT_AND_SCALING.md` §5 |
-| Maintainability | 6.5/10 | Consistent patterns + tests; deducted for god components (`AdminDashboard` 1,654 lines, `BentoHome` 726), console logging, unpinned Node |
+| Maintainability | 6.5/10 | Consistent patterns + tests; deducted for god components (`AdminDashboard` 1,654 lines, `BentoHome` 726) and console logging (Node versions pinned 13 Dec) |
 | Observability/ops | 3/10 | Health endpoint + scrubbed console logs only; no Sentry/backups/uptime yet |
 
 **Why the monolith is still the right call:** at portfolio scale it deploys
@@ -114,4 +122,4 @@ exactly the seams along which it can be split later when metrics demand it.
 - [ ] `npm audit` criticals/highs addressed or explicitly risk-accepted; both test suites + build green on the patched tree
 - [ ] Production URLs live (Vercel + Render + Atlas), §8 checklist in `DEPLOYMENT_AND_SCALING.md` fully passed
 - [ ] Uptime check + at least one tested backup/restore in place
-- [ ] `sitemap.xml`/`robots.txt` and Privacy page live
+- [ ] `sitemap.xml`/`robots.txt` and Privacy page live (code done 13 Dec — files + `/privacy` route shipped; pending deploy #4 and placeholder-domain replacement)

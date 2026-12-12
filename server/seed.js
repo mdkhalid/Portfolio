@@ -11,6 +11,17 @@ const Article = require('./models/Article');
 const Admin = require('./models/Admin');
 
 const seed = async () => {
+  // This script is destructive: it deletes every document in the main
+  // collections and resets the admin account to the seed default password.
+  // Refuse to run against production unless explicitly overridden, so a
+  // stray `npm run seed` on the deployed host can never wipe prod data.
+  if (process.env.NODE_ENV === 'production' && process.env.ALLOW_PROD_SEED !== 'true') {
+    console.error(
+      '[seed] Refusing to run in production (NODE_ENV=production): seed.js deletes all documents ' +
+      "and resets the admin password to the seed default. Set ALLOW_PROD_SEED=true only if you really intend this."
+    );
+    process.exit(1);
+  }
   await mongoose.connect(process.env.MONGODB_URI);
   console.log('Connected to MongoDB');
 

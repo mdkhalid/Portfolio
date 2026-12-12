@@ -1,0 +1,6 @@
+# Replace the domain below with the production domain after deployment.
+User-agent: *
+Allow: /
+Disallow: /admin
+
+Sitemap: https://your-portfolio-domain.vercel.app/sitemap.xml

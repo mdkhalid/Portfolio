@@ -38,6 +38,13 @@
   `body-parser`, `nodemailer`, `puppeteer`/`chromium-bidi`/`zod`, `adm-zip`.
 - **Client: 14 vulnerabilities — 1 low, 2 moderate, 11 high, 0 critical.**
   Includes `axios`, `dompurify`, `react-router`, `vite`, `ws` (via engine.io-client).
+- **Update 13 Dec 2026:** after a fresh `npm install` from the committed
+  lockfiles, the non-breaking fixes are already included — **server: 4
+  remaining** (`nodemailer` high; `bull`, `sanitize-html`, `uuid` moderate —
+  all need deliberate major-version upgrades, test carefully), **client:
+  2 low** (`mermaid`/`katex`, major bump). Server tests 81/81 and client
+  tests 18/18 + build pass on patched trees (one flaky server test passed
+  on rerun). Note: server tests need `MONGODB_URI=mongodb://127.0.0.1:27017/portfolio_test` on Windows (localhost→IPv6 vs IPv4-only mongod).
 - Many are transitive; expect a mix of `npm audit fix` and direct bumps of
   `mongoose`/`mongodb`, `socket.io`, `multer`, `axios`, `dompurify`,
   `react-router`, `vite`. **Re-run both test suites + build after patching.**
@@ -50,11 +57,14 @@
       password **is still the seed default** (`admin123`, documented in
       README/seed). Dashboard → Change Password (invalidates all sessions via
       `tokenVersion`). Verify the old password no longer logs in.
-- [ ] **2. Patch dependencies.** `npm audit fix` in `server/` and `client/`,
-      bump direct deps listed above as needed, commit lockfiles, then:
-      server `npm test` (81), client `npm test` (18), client `npm run build` — all green.
-- [ ] **3. Pin Node versions.** Add `engines` (Node ≥20.19 or 22 LTS) to both
-      `package.json` files + a root `.nvmrc`; confirm Render/Vercel pick it up.
+- [ ] **2. Patch dependencies.** ◐ Non-breaking fixes verified 13 Dec (fresh
+      installs from committed lockfiles; tests + build green). Remaining:
+      deliberate major upgrades for server `nodemailer`/`bull`/`sanitize-html`/
+      `uuid` and client `mermaid` — upgrade one at a time, re-run both test
+      suites + build after each, commit lockfiles.
+- [x] **3. Pin Node versions.** ✅ Done 13 Dec: `engines.node >=20.19.0` in
+      both `package.json` files + `.nvmrc` (22) in `server/` and `client/`.
+      Confirm Render/Vercel pick it up at deploy time.
 - [ ] **4. Deploy per `DEPLOYMENT_AND_SCALING.md`** (Atlas → Upstash → Render →
       Vercel, `CLIENT_URL`, replace `YOUR-BACKEND` in `client/vercel.json`),
       then run that doc's §8 verification checklist.
@@ -62,8 +72,10 @@
       on client and server; goal: never learn about breakage from visitors.
 - [ ] **6. Backups:** Atlas scheduled snapshots (or weekly `mongodump` to
       private storage) **and one tested restore**.
-- [ ] **7. Trust/SEO basics:** `sitemap.xml` + `robots.txt` in `client/public/`,
-      short Privacy page (hashed-IP analytics, chat/contact retention).
+- [x] **7. SEO files:** ✅ Added 13 Dec — `client/public/sitemap.xml` +
+      `robots.txt` (replace the placeholder domain with the production
+      domain at deploy). Still TODO: short Privacy page (hashed-IP
+      analytics, chat/contact retention).
 - [ ] **8. Contact email:** set `EMAIL_USER`/`EMAIL_PASS` in Render env so
       contact submissions notify you (SMTP app password).
 

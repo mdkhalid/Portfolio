@@ -126,7 +126,7 @@ exactly the seams along which it can be split later when metrics demand it.
 
 ---
 
-## 13 Dec 2026 — findings log (recorded end of day; start here tomorrow)
+## 13 Dec 2026 — findings log (recorded 13 Dec; start here next session)
 
 Commits today: `b9fbca7` Node pin + sitemap/robots · `65866c3` Privacy page +
 atomic analytics + edge cache + lint error · `e6c2433` seed guard + audit
@@ -145,7 +145,7 @@ warning), lint **0 errors** / 10 warnings.
 | F4 | Lint error `set-state-in-effect` (`AdminDashboard.jsx` tab effect) | ✅ FIXED `65866c3` — loaders deferred via `queueMicrotask` |
 | F5 | `/privacy` linked from `CookieConsent.jsx` but no such route (dead link) | ✅ FIXED `65866c3` — `PrivacyPage.jsx` + route + sitemap entry |
 | F6 | `server/seed.js` destructive (wipes collections, resets admin to seed default) with no production guard | ✅ FIXED `e6c2433` — refuses `NODE_ENV=production` unless `ALLOW_PROD_SEED=true`, before connecting; verified exit 1 |
-| F7 | **Committed lockfiles still audit server 21 (3 crit/13 high/5 mod) / client 14 (11 high)**; non-breaking `npm audit fix` in a temp copy → server 4 (1 high `nodemailer` + 3 mod), client 2 low — reproduced twice. Patched lockfiles were never committed (`b9fbca7` note overstated this; corrected in blocker #2) | 🔴 OPEN — tomorrow step 1 |
+| F7 | **Committed lockfiles still audit server 21 (3 crit/13 high/5 mod) / client 14 (11 high)**; non-breaking `npm audit fix` in a temp copy → server 4 (1 high `nodemailer` + 3 mod), client 2 low — reproduced twice. Patched lockfiles were never committed (`b9fbca7` note overstated this; corrected in blocker #2) | 🔴 OPEN — next-session step 1 |
 | F8 | `client/vercel.json` still `YOUR-BACKEND.onrender.com`; sitemap/robots still placeholder domain `your-portfolio-domain.vercel.app` | 🔴 OPEN — deploy-time (blocker #4) |
 | F9 | Sentry absent (re-grepped `package.json` files: none); uptime check, backups/restore, Render `EMAIL_*` | 🔴 OPEN — external/manual (blockers #5/#6/#8) |
 | F10 | Admin password: **not re-verified 13 Dec** — treat as still seed default until changed (blocker #1). DB-size (3.1 MB / 26 collections) and chat-session rows above are the 12 Dec snapshot, not re-queried today | 🔴 OPEN — manual |
@@ -158,7 +158,7 @@ warning), lint **0 errors** / 10 warnings.
 via `JOB_FETCH_SCHEDULE` on free tier); **not** ready to promote/share the
 link until every sign-off criterion above is ✅.
 
-### Tomorrow — start here (14 Dec, in order)
+### Next session — start here (13 Dec, anytime — not tied to a specific date)
 1. **Capture dep patches:** `npm audit fix` in `server/` and `client/`, commit
    regenerated lockfiles, re-run 81 + 18 tests + build. Then explicitly
    risk-accept *or* schedule majors for what's left (server `nodemailer`

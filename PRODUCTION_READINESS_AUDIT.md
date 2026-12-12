@@ -123,3 +123,57 @@ exactly the seams along which it can be split later when metrics demand it.
 - [ ] Production URLs live (Vercel + Render + Atlas), §8 checklist in `DEPLOYMENT_AND_SCALING.md` fully passed
 - [ ] Uptime check + at least one tested backup/restore in place
 - [ ] `sitemap.xml`/`robots.txt` and Privacy page live (code done 13 Dec — files + `/privacy` route shipped; pending deploy #4 and placeholder-domain replacement)
+
+---
+
+## 13 Dec 2026 — findings log (recorded end of day; start here tomorrow)
+
+Commits today: `b9fbca7` Node pin + sitemap/robots · `65866c3` Privacy page +
+atomic analytics + edge cache + lint error · `e6c2433` seed guard + audit
+updates · this record commit. All pushed to `origin/master` on 13 Dec.
+
+Every item below was re-verified against the current code on 13 Dec unless
+marked "not re-verified". Tests/build/lint re-run green today: server 81/81,
+client 18/18, build ✅ (same pre-existing `BentoHome` dynamic+static chunk
+warning), lint **0 errors** / 10 warnings.
+
+| # | Finding | Status |
+|---|---|---|
+| F1 | Analytics read-modify-write race (`routes/analytics.js`) | ✅ FIXED `65866c3` — atomic upsert; verified vs real MongoDB, 10 concurrent hits → 10 views / 3 unique, test doc cleaned up |
+| F2 | Deprecated Mongoose `new: true` at 14 sites (warnings in test output) | ✅ FIXED `65866c3` — all → `returnDocument: 'after'`; test output now 0 deprecation warnings |
+| F3 | No edge-cache headers on public GETs | ✅ FIXED `65866c3` — `publicCache` (`s-maxage=60, stale-while-revalidate=300`); verified live on profile/skills/projects/articles/postmortems; `/api/health` correctly not cached |
+| F4 | Lint error `set-state-in-effect` (`AdminDashboard.jsx` tab effect) | ✅ FIXED `65866c3` — loaders deferred via `queueMicrotask` |
+| F5 | `/privacy` linked from `CookieConsent.jsx` but no such route (dead link) | ✅ FIXED `65866c3` — `PrivacyPage.jsx` + route + sitemap entry |
+| F6 | `server/seed.js` destructive (wipes collections, resets admin to seed default) with no production guard | ✅ FIXED `e6c2433` — refuses `NODE_ENV=production` unless `ALLOW_PROD_SEED=true`, before connecting; verified exit 1 |
+| F7 | **Committed lockfiles still audit server 21 (3 crit/13 high/5 mod) / client 14 (11 high)**; non-breaking `npm audit fix` in a temp copy → server 4 (1 high `nodemailer` + 3 mod), client 2 low — reproduced twice. Patched lockfiles were never committed (`b9fbca7` note overstated this; corrected in blocker #2) | 🔴 OPEN — tomorrow step 1 |
+| F8 | `client/vercel.json` still `YOUR-BACKEND.onrender.com`; sitemap/robots still placeholder domain `your-portfolio-domain.vercel.app` | 🔴 OPEN — deploy-time (blocker #4) |
+| F9 | Sentry absent (re-grepped `package.json` files: none); uptime check, backups/restore, Render `EMAIL_*` | 🔴 OPEN — external/manual (blockers #5/#6/#8) |
+| F10 | Admin password: **not re-verified 13 Dec** — treat as still seed default until changed (blocker #1). DB-size (3.1 MB / 26 collections) and chat-session rows above are the 12 Dec snapshot, not re-queried today | 🔴 OPEN — manual |
+| F11 | 12 Dec evidence-table rows for Node pinning / SEO / lint were stale by 13 Dec | ✅ Corrected in `e6c2433` |
+| F12 | `DEPLOYMENT_AND_SCALING.md` §5 still narrated analytics race + uncached reads as future Phase-1 work | ✅ Corrected alongside this record (both done 13 Dec) |
+| F13 | Positive checks: no committed secrets found (grep clean except `.env.example` placeholders); `.env`/`.gitignore` covers env, `node_modules`, `dist`, uploads; only required env vars are `MONGODB_URI` + strong `JWT_SECRET` (`config/env.js`); CI exists (`.github/workflows/ci.yml`, Node 22, lint + both test suites + build — GH run status not checked offline); no TODO/FIXME in server code; `/api/health` exists; ATS uploads are memory-only | ✅ Recorded, no action |
+| F14 | Still post-launch: retention pruning (`generatedresumes`/`aiusages`), structured logging (52 `console.*`), major dep upgrades, dashboard tab extraction, web manifest (optional) | 🟡 OPEN — post-launch list above |
+
+**Verdict recorded 13 Dec:** ready to *deploy* (Phase 0, job automation parked
+via `JOB_FETCH_SCHEDULE` on free tier); **not** ready to promote/share the
+link until every sign-off criterion above is ✅.
+
+### Tomorrow — start here (14 Dec, in order)
+1. **Capture dep patches:** `npm audit fix` in `server/` and `client/`, commit
+   regenerated lockfiles, re-run 81 + 18 tests + build. Then explicitly
+   risk-accept *or* schedule majors for what's left (server `nodemailer`
+   high, `bull`/`sanitize-html`/`uuid` moderate; client `mermaid`/`katex` low).
+2. **Change admin password** (Dashboard → Change Password); verify old
+   password is rejected (sign-off #1).
+3. **Deploy** per `DEPLOYMENT_AND_SCALING.md` §3: Atlas M0 → Upstash → Render
+   (env incl. `JOB_FETCH_SCHEDULE=0 0 1 1 *`, `TRUST_PROXY=1`; `CLIENT_URL`
+   after Vercel) → replace `YOUR-BACKEND` in `client/vercel.json` and the
+   placeholder domain in `sitemap.xml`/`robots.txt` → Vercel (`client/`, no
+   env vars).
+4. **Run §8 verification checklist** in full (health, homepage, admin login,
+   live chat both sides, ATS score, contact + analytics increment, resume
+   download).
+5. **Ops basics:** uptime check on `/api/health`, Atlas backup + one tested
+   restore, `EMAIL_USER`/`EMAIL_PASS` in Render.
+6. Flip sign-off checkboxes above as each item is verified live — don't flip
+   on code-only completion.

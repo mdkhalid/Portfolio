@@ -147,8 +147,8 @@ Prep already in the repo:
 Ranked by "what hurts first as visitors grow":
 
 1. **Backend availability (cold starts)** — free Render spin-down is the #1 user-visible issue. → **Phase 1: Render Starter (~$7/mo, always-on).**
-2. **Analytics write contention** — `/api/analytics/track` does findOne → increment → save per visit. Concurrent hits on today's document can overwrite each other (lost counts) and serialize. → Atomic upsert: `findOneAndUpdate({date},{$inc:{pageViews:1},$addToSet:{uniqueIPs:hash}}, {upsert:true})`.
-3. **Uncached public reads** — every homepage hit runs ~8 Mongo queries (profile is a 2 KB doc; this is fine until it isn't). → `Cache-Control: s-maxage=60, stale-while-revalidate=300` on public GETs; Vercel edge serves most hits; admin edits appear ≤60 s later.
+2. **Analytics write contention** — ✅ Done 13 Dec: atomic `findOneAndUpdate` upsert (`$inc` + conditional `$addToSet` under daily cap) replaced the findOne→increment→save race; verified with 10 concurrent hits against real MongoDB.
+3. **Uncached public reads** — ✅ Done 13 Dec: `Cache-Control: public, s-maxage=60, stale-while-revalidate=300` on public GETs (`server.js` `publicCache`); Vercel edge serves most hits; admin edits appear ≤60 s later.
 4. **In-memory rate limiters** — `express-rate-limit` stores are per-process memory. Correct on 1 instance, meaningless across replicas. → Redis-backed store (Upstash) when multi-instance.
 5. **Socket.io single instance** — no Redis adapter: a second backend instance can't see the first's sockets. → `@socket.io/redis-adapter` + sticky sessions, *or* keep 1 instance (live chat is capped at 3 concurrent by design — the human is the bottleneck, not the infra).
 6. **Worker in the API process** — CPU/RAM contention with web traffic; Puppeteer is the heavy part. → Separate worker service (own machine/container with Chrome) when job automation goes live.
@@ -159,7 +159,7 @@ Ranked by "what hurts first as visitors grow":
 
 ### Phased roadmap
 - **Phase 0 — Free launch (this doc):** Vercel + Render Free + Atlas M0 + Upstash. Portfolio, blog, ATS, chat all functional; job automation dormant.
-- **Phase 1 — First paid tier:** Render Starter (always-on) + custom domain (`app.` on Vercel, `api.` on Render — then optionally drop rewrites and use `VITE_API_URL` direct; same registrable domain keeps cookies simple) + edge cache headers + atomic analytics.
+- **Phase 1 — First paid tier:** Render Starter (always-on) + custom domain (`app.` on Vercel, `api.` on Render — then optionally drop rewrites and use `VITE_API_URL` direct; same registrable domain keeps cookies simple). (Edge cache headers + atomic analytics already done 13 Dec, ahead of this phase.)
 - **Phase 2 — Durability:** Atlas M10 when needed, Vercel Blob for uploads, retention pruning for `generatedresumes`/`aiusages`, Redis-backed rate limits.
 - **Phase 3 — Real scale-out:** separate worker service for Puppeteer pipeline, Socket.io Redis adapter + 2 backend instances behind a load balancer, read-through Redis cache for profile endpoints, observability (Sentry + log drains + uptime checks), load-test before launches.
 

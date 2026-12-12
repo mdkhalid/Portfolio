@@ -46,7 +46,7 @@ class CrudService {
       throw new AppError('No valid fields to update', 400, 'NO_UPDATES');
     }
     const doc = await this.Model.findByIdAndUpdate(id, sanitized, {
-      new: true,
+      returnDocument: 'after',
       runValidators: true,
       ...options,
     });

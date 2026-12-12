@@ -31,15 +31,36 @@ exports.track = [
     const ipHash = sha256(rawIp + (process.env.ANALYTICS_SALT || 'portfolio-default-salt'));
     const date = today();
 
-    let record = await Analytics.findOne({ date });
-    if (!record) {
-      record = await Analytics.create({ date, pageViews: 0, uniqueIPs: [] });
+    // Atomic upsert: the previous read-modify-write lost increments (and
+    // unique-IP adds) when requests raced. $inc always applies; the hashed
+    // IP is then added under the daily cap via a conditional update.
+    const upsert = { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true };
+    let record;
+    try {
+      record = await Analytics.findOneAndUpdate(
+        { date },
+        { $inc: { pageViews: 1 }, $setOnInsert: { date } },
+        upsert
+      );
+    } catch (err) {
+      // Two first-hits-of-the-day can race the insert on the unique `date`
+      // index (E11000) — the row exists by now, so just retry the increment.
+      if (err?.code !== 11000) throw err;
+      record = await Analytics.findOneAndUpdate(
+        { date },
+        { $inc: { pageViews: 1 } },
+        { returnDocument: 'after' }
+      );
     }
-    record.pageViews += 1;
-    if (record.uniqueIPs.length < MAX_UNIQUE_IPS && !record.uniqueIPs.includes(ipHash)) {
-      record.uniqueIPs.push(ipHash);
+    if (record) {
+      await Analytics.findOneAndUpdate(
+        {
+          _id: record._id,
+          $expr: { $lt: [{ $size: { $ifNull: ['$uniqueIPs', []] } }, MAX_UNIQUE_IPS] },
+        },
+        { $addToSet: { uniqueIPs: ipHash } }
+      ).catch(() => {});
     }
-    await record.save();
     res.json({ ok: true });
   }),
 ];

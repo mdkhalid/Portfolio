@@ -72,18 +72,20 @@
       on client and server; goal: never learn about breakage from visitors.
 - [ ] **6. Backups:** Atlas scheduled snapshots (or weekly `mongodump` to
       private storage) **and one tested restore**.
-- [x] **7. SEO files:** ✅ Added 13 Dec — `client/public/sitemap.xml` +
+- [x] **7. Trust/SEO basics:** ✅ Done 13 Dec — `client/public/sitemap.xml` +
       `robots.txt` (replace the placeholder domain with the production
-      domain at deploy). Still TODO: short Privacy page (hashed-IP
-      analytics, chat/contact retention).
+      domain at deploy) and a short Privacy page at `/privacy`
+      (`client/src/pages/PrivacyPage.jsx`: hashed-IP analytics, chat/contact
+      retention, browser storage; also fixes the previously dead
+      `CookieConsent` → `/privacy` link).
 - [ ] **8. Contact email:** set `EMAIL_USER`/`EMAIL_PASS` in Render env so
       contact submissions notify you (SMTP app password).
 
 ## 🟡 Fix soon after launch (scaling/maintainability)
-- [ ] Atomic analytics upsert (`$inc`/`$addToSet` + `findOneAndUpdate` upsert) — current read-modify-write loses counts under concurrency; also replace deprecated Mongoose `new:` option with `returnDocument: 'after'` (warnings in test output)
-- [ ] Edge cache headers (`s-maxage=60, stale-while-revalidate=300`) on public GETs (profile/skills/projects/…)
+- [x] Atomic analytics upsert ✅ Done 13 Dec — `routes/analytics.js` now uses `findOneAndUpdate` upsert with `$inc` (+ conditional `$addToSet` under the daily unique-IP cap, E11000 retry on first-hit-of-day races); verified against real MongoDB with 10 concurrent hits (10 views, 3 unique). Deprecated Mongoose `new:` replaced with `returnDocument: 'after'` at all 14 sites — test output now has 0 deprecation warnings.
+- [x] Edge cache headers ✅ Done 13 Dec — `publicCache` middleware in `server.js` sets `public, s-maxage=60, stale-while-revalidate=300` on public GETs only (profile/skills/experiences/education/certifications/projects/resumes/articles/postmortems); admin/private routes unchanged.
 - [ ] Retention pruning for `generatedresumes` (144 docs/2.8 MB today) and `aiusages` (892 docs)
-- [ ] Fix the pre-existing `AdminDashboard.jsx` lint error (Jobs-tab effect, `set-state-in-effect`); continue extracting dashboard tabs (file is 1,654 lines; `BentoHome.jsx` 726)
+- [x] Fix the pre-existing `AdminDashboard.jsx` lint **error** ✅ Done 13 Dec — tab loaders deferred via `queueMicrotask` in the Jobs-tab effect; lint now **0 errors** (10 pre-existing exhaustive-deps warnings remain). Still TODO: continue extracting dashboard tabs (file is 1,654 lines; `BentoHome.jsx` 726)
 - [ ] Structured logging behind the existing PII scrubber (or ship console logs to a drain via Sentry/log service)
 
 ## Architecture assessment

@@ -113,21 +113,32 @@ app.get('/api/health', (req, res) => res.json({ ok: true }));
 
 app.get('/api/csrf-token', issueCsrfToken);
 
-app.get('/api/profile', profileCtrl.getAll);
-app.get('/api/skills', skillsCtrl.getAll);
-app.get('/api/experiences', experiencesCtrl.getAll);
-app.get('/api/education', educationCtrl.getAll);
-app.get('/api/certifications', certificationsCtrl.getAll);
-app.get('/api/projects', projectsCtrl.getAll);
-app.get('/api/resumes', resumeCtrl.getAll);
+// Edge-cache headers for public, unauthenticated GETs only: a CDN may serve
+// a cached copy for 60s (and stale-while-revalidate for 5m past that), which
+// keeps these hot reads off the origin without ever caching admin/private
+// responses — those routes below never get this middleware.
+const publicCache = (req, res, next) => {
+  if (req.method === 'GET') {
+    res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
+  }
+  next();
+};
+
+app.get('/api/profile', publicCache, profileCtrl.getAll);
+app.get('/api/skills', publicCache, skillsCtrl.getAll);
+app.get('/api/experiences', publicCache, experiencesCtrl.getAll);
+app.get('/api/education', publicCache, educationCtrl.getAll);
+app.get('/api/certifications', publicCache, certificationsCtrl.getAll);
+app.get('/api/projects', publicCache, projectsCtrl.getAll);
+app.get('/api/resumes', publicCache, resumeCtrl.getAll);
 app.post('/api/analytics/track', analyticsCtrl.track);
 app.post('/api/contact', contactLimiter, contactCtrl.send);
 
-app.get('/api/articles', articlesCtrl.getAll);
-app.get('/api/articles/:slug', articlesCtrl.getBySlug);
+app.get('/api/articles', publicCache, articlesCtrl.getAll);
+app.get('/api/articles/:slug', publicCache, articlesCtrl.getBySlug);
 
-app.get('/api/postmortems', postmortemsCtrl.getAll);
-app.get('/api/postmortems/:slug', postmortemsCtrl.getBySlug);
+app.get('/api/postmortems', publicCache, postmortemsCtrl.getAll);
+app.get('/api/postmortems/:slug', publicCache, postmortemsCtrl.getBySlug);
 
 app.post('/api/chat', chatLimiter, chatCtrl.chat);
 app.post('/api/ats-score', atsLimiter, atsRouter.uploadMiddleware, atsRouter.score);

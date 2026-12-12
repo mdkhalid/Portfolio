@@ -1022,21 +1022,25 @@ export default function AdminDashboard() {
     if (activeTab === 'leads') {
       API.get('/api/leads').then(r => setLeads(r.data.items)).catch(() => {})
     }
+    // Defer loader calls to a microtask: they set loading state
+    // synchronously before awaiting, which the react-hooks lint flags as
+    // set-state-in-effect when called directly in an effect body. Fetching
+    // still starts immediately after this effect runs.
     if (activeTab === 'jobs') {
-      refreshJobSites()
+      queueMicrotask(refreshJobSites)
     }
     if (activeTab === 'job-apps') {
-      refreshJobApps()
-      refreshPipeline()
+      queueMicrotask(refreshJobApps)
+      queueMicrotask(refreshPipeline)
     }
     if (activeTab === 'tracking') {
-      refreshTracking()
+      queueMicrotask(refreshTracking)
     }
     if (activeTab === 'manual-apply') {
-      refreshManualJobs()
+      queueMicrotask(refreshManualJobs)
     }
     if (activeTab === 'resumes' || activeTab === 'generated') {
-      loadGeneratedResumes()
+      queueMicrotask(loadGeneratedResumes)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab])

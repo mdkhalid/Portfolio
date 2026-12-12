@@ -144,7 +144,7 @@ async function markRead(userId, id) {
   const doc = await Notification.findOneAndUpdate(
     { _id: id, userId },
     { $set: { read: true } },
-    { new: true }
+    { returnDocument: 'after' }
   ).lean();
   return doc;
 }

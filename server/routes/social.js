@@ -97,7 +97,7 @@ async function saveConnection(platform, tokenData, profile) {
       connectedAt: new Date(),
       disconnectedAt: null,
     },
-    { upsert: true, new: true, setDefaultsOnInsert: true }
+    { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
   );
 }
 

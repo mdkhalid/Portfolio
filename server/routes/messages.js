@@ -12,7 +12,7 @@ exports.getAll = asyncHandler(async (req, res) => {
 
 exports.markRead = asyncHandler(async (req, res) => {
   const id = mongoId(req.params.id, 'message id');
-  const item = await Message.findByIdAndUpdate(id, { read: true }, { new: true });
+  const item = await Message.findByIdAndUpdate(id, { read: true }, { returnDocument: 'after' });
   if (!item) throw new AppError('Not found', 404, 'NOT_FOUND');
   res.json(item);
 });

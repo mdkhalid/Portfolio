@@ -111,7 +111,7 @@ exports.updateApplication = asyncHandler(async (req, res) => {
     ? { $set: patch, $push: { timeline: { $each: timelineEvents } } }
     : { $set: patch };
 
-  const updated = await Application.findByIdAndUpdate(app._id, update, { new: true })
+  const updated = await Application.findByIdAndUpdate(app._id, update, { returnDocument: 'after' })
     .populate('jobId', 'title company site')
     .lean();
   if (!updated) throw new AppError('Application not found', 404, 'NOT_FOUND');

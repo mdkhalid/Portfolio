@@ -236,7 +236,7 @@ router.delete('/generated/:id', asyncHandler(async (req, res) => {
   const item = await GeneratedResume.findOneAndUpdate(
     { _id: req.params.id, userId: req.adminId, deletedAt: null },
     { $set: { deletedAt: new Date() } },
-    { new: true }
+    { returnDocument: 'after' }
   );
   if (!item) throw new AppError('Resume not found', 404, 'NOT_FOUND');
   res.json({ message: 'Resume deleted' });

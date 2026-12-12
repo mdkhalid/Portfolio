@@ -15,7 +15,7 @@ exports.markStatus = asyncHandler(async (req, res) => {
   const status = str(req.body, 'status', { min: 1, max: 20 });
   const valid = ['new', 'contacted', 'qualified', 'closed'];
   if (!valid.includes(status)) throw new AppError('Invalid status', 400, 'INVALID_STATUS');
-  const item = await Lead.findByIdAndUpdate(id, { status }, { new: true });
+  const item = await Lead.findByIdAndUpdate(id, { status }, { returnDocument: 'after' });
   if (!item) throw new AppError('Not found', 404, 'NOT_FOUND');
   res.json(item);
 });

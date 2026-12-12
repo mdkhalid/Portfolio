@@ -61,7 +61,7 @@ exports.update = asyncHandler(async (req, res) => {
     updates.slug = slugify(updates.title);
   }
 
-  const item = await Article.findByIdAndUpdate(id, updates, { new: true });
+  const item = await Article.findByIdAndUpdate(id, updates, { returnDocument: 'after' });
   if (!item) throw new AppError('Not found', 404, 'NOT_FOUND');
   res.json(item);
 });

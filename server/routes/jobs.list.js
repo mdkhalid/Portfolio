@@ -68,7 +68,7 @@ exports.update = asyncHandler(async (req, res) => {
     }
   }
 
-  const updated = await Job.findByIdAndUpdate(id, { $set: updates }, { new: true }).lean();
+  const updated = await Job.findByIdAndUpdate(id, { $set: updates }, { returnDocument: 'after' }).lean();
 
   // A manual "applied" while an automated application is queued/running would
   // let the worker submit the same job again — cancel the in-flight run first.
@@ -195,7 +195,7 @@ exports.manualMarkApplied = asyncHandler(async (req, res) => {
         manualApplyReason: '',
       },
     },
-    { new: true }
+    { returnDocument: 'after' }
   ).lean();
   if (!job) throw new AppError('Job not found', 404, 'NOT_FOUND');
 
@@ -243,7 +243,7 @@ exports.manualMarkPass = asyncHandler(async (req, res) => {
   const job = await Job.findOneAndUpdate(
     { _id: id, userId: req.adminId },
     { $set: { status: 'passed', needsManualApply: false, manualApplyReason: '' } },
-    { new: true }
+    { returnDocument: 'after' }
   ).lean();
   if (!job) throw new AppError('Job not found', 404, 'NOT_FOUND');
   const existingApp = await Application.findOne({ userId: req.adminId, jobId: id }).sort({ createdAt: -1 }).lean();

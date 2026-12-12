@@ -17,6 +17,7 @@ const ArticlePage = lazy(() => import('./pages/ArticlePage'))
 const PostmortemsPage = lazy(() => import('./pages/PostmortemsPage'))
 const PostmortemDetailPage = lazy(() => import('./pages/PostmortemDetailPage'))
 const LiveChatPage = lazy(() => import('./pages/LiveChatPage'))
+const PrivacyPage = lazy(() => import('./pages/PrivacyPage'))
 
 function ProtectedRoute({ children }) {
   const { isAdmin } = useAuth()
@@ -63,6 +64,7 @@ export default function App() {
         <Route path="/postmortems" element={<PostmortemsPage />} />
         <Route path="/postmortems/:slug" element={<PostmortemDetailPage />} />
         <Route path="/live-chat" element={<LiveChatPage />} />
+        <Route path="/privacy" element={<PrivacyPage />} />
       </Routes>
       </SuspenseWrapper>
     </>

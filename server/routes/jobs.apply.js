@@ -95,7 +95,7 @@ exports.apply = asyncHandler(async (req, res) => {
           },
           $push: { timeline: { event: 'Application queued (reused)', details: `Batch ${batchId}` } },
         },
-        { new: true }
+        { returnDocument: 'after' }
       );
     } else {
       app = await Application.create({
@@ -171,7 +171,7 @@ exports.cancelApplication = asyncHandler(async (req, res) => {
   const app = await Application.findOneAndUpdate(
     { _id: req.params.id, userId: req.adminId, status: { $in: ['queued', 'running'] } },
     { $set: { status: 'canceled' } },
-    { new: true }
+    { returnDocument: 'after' }
   );
   if (!app) throw new AppError('Application not found or not cancellable', 404, 'NOT_FOUND');
   res.json({ message: 'Application canceled', application: app });

@@ -61,14 +61,16 @@
       password **is still the seed default** (`admin123`, documented in
       README/seed). Dashboard → Change Password (invalidates all sessions via
       `tokenVersion`). Verify the old password no longer logs in.
-- [ ] **2. Patch dependencies.** ◐ Non-breaking `npm audit fix` verified
-      13 Dec in a temp copy (server 21→4, client 14→2; tests + build green
-      on patched trees). ⚠️ **Patched lockfiles are NOT committed yet** —
-      the repo lockfiles still audit at server 21 / client 14. Remaining:
-      run `npm audit fix` in `server/` and `client/`, commit the regenerated
-      lockfiles, re-run both test suites + build; then deliberate major
-      upgrades one at a time for server `nodemailer`/`bull`/`sanitize-html`/
-      `uuid` and client `mermaid`, re-testing after each.
+- [ ] **2. Patch dependencies.** ◐ Lockfiles captured & committed 14 Dec
+      (full `npm audit fix`; note `--omit=dev` does **not** persist lockfile
+      changes). Two deliberate pins for Jest compatibility, risk-accepted:
+      `mongodb` override → 7.5.0 in `server/package.json` (7.9.1 breaks
+      Jest's client-metadata handshake; production Node unaffected) and
+      `sanitize-html` exact `2.17.4` (2.17.7+ pulls ESM-only htmlparser2 12,
+      breaks Jest's CJS loader). Tests + build green on the pinned tree
+      (server 81/81 — needs `MONGODB_URI=mongodb://127.0.0.1:27017/portfolio_test`
+      on Windows). Remaining: deliberate major upgrades one at a time for
+      server `nodemailer`/`bull`/`uuid` + the two pins, client `mermaid`.
 - [x] **3. Pin Node versions.** ✅ Done 13 Dec: `engines.node >=20.19.0` in
       both `package.json` files + `.nvmrc` (22) in `server/` and `client/`.
       Confirm Render/Vercel pick it up at deploy time.
@@ -145,7 +147,7 @@ warning), lint **0 errors** / 10 warnings.
 | F4 | Lint error `set-state-in-effect` (`AdminDashboard.jsx` tab effect) | ✅ FIXED `65866c3` — loaders deferred via `queueMicrotask` |
 | F5 | `/privacy` linked from `CookieConsent.jsx` but no such route (dead link) | ✅ FIXED `65866c3` — `PrivacyPage.jsx` + route + sitemap entry |
 | F6 | `server/seed.js` destructive (wipes collections, resets admin to seed default) with no production guard | ✅ FIXED `e6c2433` — refuses `NODE_ENV=production` unless `ALLOW_PROD_SEED=true`, before connecting; verified exit 1 |
-| F7 | **Committed lockfiles still audit server 21 (3 crit/13 high/5 mod) / client 14 (11 high)**; non-breaking `npm audit fix` in a temp copy → server 4 (1 high `nodemailer` + 3 mod), client 2 low — reproduced twice. Patched lockfiles were never committed (`b9fbca7` note overstated this; corrected in blocker #2) | 🔴 OPEN — next-session step 1 |
+| F7 | **Committed lockfiles still audit server 21 (3 crit/13 high/5 mod) / client 14 (11 high)**; non-breaking `npm audit fix` in a temp copy → server 4 (1 high `nodemailer` + 3 mod), client 2 low — reproduced twice. Patched lockfiles were never committed (`b9fbca7` note overstated this; corrected in blocker #2) | ◐ PARTIAL 14 Dec — full `npm audit fix` lockfiles captured & committed; two pins needed for Jest compatibility: `mongodb` override → 7.5.0 (driver 7.9.1 fails Jest with "Missing required sub-document 'driver' in client metadata", prod Node unaffected) and `sanitize-html` exact 2.17.4 (2.17.7 pulls ESM-only htmlparser2 12, breaks Jest CJS loader). With pins: server 81/81, client 18/18 + build green. Remaining prod audit: server 6 (mongodb+mongoose critical via pinned driver, `nodemailer` high, `bull`/`sanitize-html`/`uuid` moderate), client 2 low (`mermaid`/`katex`) — risk-accepted, revisit on Jest/driver upstream fixes |
 | F8 | `client/vercel.json` still `YOUR-BACKEND.onrender.com`; sitemap/robots still placeholder domain `your-portfolio-domain.vercel.app` | 🔴 OPEN — deploy-time (blocker #4) |
 | F9 | Sentry absent (re-grepped `package.json` files: none); uptime check, backups/restore, Render `EMAIL_*` | 🔴 OPEN — external/manual (blockers #5/#6/#8) |
 | F10 | Admin password: **not re-verified 13 Dec** — treat as still seed default until changed (blocker #1). DB-size (3.1 MB / 26 collections) and chat-session rows above are the 12 Dec snapshot, not re-queried today | 🔴 OPEN — manual |
